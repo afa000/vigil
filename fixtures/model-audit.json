@@ -1,0 +1,848 @@
+{
+  "model": "qwen3.5:9b",
+  "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+  "ollama": "0.40.7",
+  "python": "3.14.6",
+  "options": {
+    "temperature": 0,
+    "seed": 42,
+    "num_ctx": 4096,
+    "num_predict": 512
+  },
+  "think": false,
+  "check_at": "2027-02-09T17:00:00-05:00",
+  "prompt_sha256": "e52ce9396f8e2e9344ea1da170ac765f8a38d632c34df12fd7d08d6c25ae0092",
+  "threads_sha256": "59202c60b22689ff67b201baf6d9e2fed0c59886727b567363d35b07dc5a52f6",
+  "rows": {
+    "h01": {
+      "rules": {
+        "ms": 0.4534,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h01-1",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-02-09T22:40:00+00:00",
+            "quote": "Please complete the coding assessment by February 9, 2027 at 5:40 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "complete assessment": "ALERT"
+        }
+      },
+      "model": {
+        "ms": 846.1105,
+        "review": null,
+        "tokens_in": 234,
+        "tokens_out": 28,
+        "events": [
+          {
+            "source": "h01-1",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-02-09T22:40:00+00:00",
+            "quote": "Please complete the coding assessment by February 9, 2027 at 5:40 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "complete assessment": "ALERT"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 2,
+              "action": "complete assessment",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h02": {
+      "rules": {
+        "ms": 0.02,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 764.8582,
+        "review": "unsupported action",
+        "tokens_in": 234,
+        "tokens_out": 24,
+        "events": [],
+        "policy": null,
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "confirm interview",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h03": {
+      "rules": {
+        "ms": 0.0074,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 763.9806,
+        "review": "unsupported action",
+        "tokens_in": 205,
+        "tokens_out": 26,
+        "events": [],
+        "policy": null,
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "submit transcript",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h04": {
+      "rules": {
+        "ms": 0.0259,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h04-1",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-02-09T23:30:00+00:00",
+            "quote": "Confirm your interview slot by February 9, 2027 at 11:30 PM UTC.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "confirm interview": "DIGEST"
+        }
+      },
+      "model": {
+        "ms": 727.9924,
+        "review": null,
+        "tokens_in": 233,
+        "tokens_out": 24,
+        "events": [
+          {
+            "source": "h04-1",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-02-09T23:30:00+00:00",
+            "quote": "Confirm your interview slot by February 9, 2027 at 11:30 PM UTC.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "confirm interview": "DIGEST"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 2,
+              "action": "confirm interview",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h05": {
+      "rules": {
+        "ms": 0.0177,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 275.6603,
+        "review": null,
+        "tokens_in": 237,
+        "tokens_out": 5,
+        "events": [],
+        "policy": {},
+        "proposal": {
+          "events": []
+        }
+      }
+    },
+    "h06": {
+      "rules": {
+        "ms": 0.028,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h06-1",
+            "action": "submit transcript",
+            "change": "open",
+            "due": null,
+            "quote": "Submit your transcript by February 9, 2027 at 5:55 PM.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "submit transcript": "REVIEW"
+        }
+      },
+      "model": {
+        "ms": 694.8378,
+        "review": null,
+        "tokens_in": 230,
+        "tokens_out": 24,
+        "events": [
+          {
+            "source": "h06-1",
+            "action": "submit transcript",
+            "change": "open",
+            "due": null,
+            "quote": "Submit your transcript by February 9, 2027 at 5:55 PM.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "submit transcript": "REVIEW"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "submit transcript",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h07": {
+      "rules": {
+        "ms": 0.019,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h07-1",
+            "action": "send references",
+            "change": "open",
+            "due": null,
+            "quote": "Please send your references when you can.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "send references": "REVIEW"
+        }
+      },
+      "model": {
+        "ms": 700.0538,
+        "review": null,
+        "tokens_in": 232,
+        "tokens_out": 24,
+        "events": [
+          {
+            "source": "h07-1",
+            "action": "send references",
+            "change": "open",
+            "due": null,
+            "quote": "Please send your references when you can.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "send references": "REVIEW"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "send references",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h08": {
+      "rules": {
+        "ms": 0.0132,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 1023.4836,
+        "review": null,
+        "tokens_in": 211,
+        "tokens_out": 44,
+        "events": [
+          {
+            "source": "h08-1",
+            "action": "upload portfolio",
+            "change": "open",
+            "due": "2027-02-09T22:20:00+00:00",
+            "quote": "Your application is missing a portfolio. Could you upload yours by February 9, 2027 at 5:20 PM EST?",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "upload portfolio": "ALERT"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "upload portfolio",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h09": {
+      "rules": {
+        "ms": 0.0146,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 263.5133,
+        "review": null,
+        "tokens_in": 212,
+        "tokens_out": 6,
+        "events": [],
+        "policy": {},
+        "proposal": {
+          "events": []
+        }
+      }
+    },
+    "h10": {
+      "rules": {
+        "ms": 0.0376,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h10-1",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-02-09T22:10:00+00:00",
+            "quote": "Please confirm your interview slot by February 9, 2027 at 5:10 PM EST.",
+            "owner": "recipient"
+          },
+          {
+            "source": "h10-2",
+            "action": "confirm interview",
+            "change": "cancel",
+            "due": null,
+            "quote": "Your interview is cancelled. We'll reach out when we have a new date.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {}
+      },
+      "model": {
+        "ms": 1031.7965,
+        "review": null,
+        "tokens_in": 242,
+        "tokens_out": 45,
+        "events": [
+          {
+            "source": "h10-1",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-02-09T22:10:00+00:00",
+            "quote": "Please confirm your interview slot by February 9, 2027 at 5:10 PM EST.",
+            "owner": "recipient"
+          },
+          {
+            "source": "h10-2",
+            "action": "confirm interview",
+            "change": "cancel",
+            "due": null,
+            "quote": "Your interview is cancelled. We'll reach out when we have a new date.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {},
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "confirm interview",
+              "kind": "request"
+            },
+            {
+              "line": 2,
+              "action": "confirm interview",
+              "kind": "cancel"
+            }
+          ]
+        }
+      }
+    },
+    "h11": {
+      "rules": {
+        "ms": 0.0311,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h11-1",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-02-09T22:25:00+00:00",
+            "quote": "Complete your assessment by February 9, 2027 at 5:25 PM EST.",
+            "owner": "recipient"
+          },
+          {
+            "source": "h11-2",
+            "action": "complete assessment",
+            "change": "update",
+            "due": "2027-02-10T01:00:00+00:00",
+            "quote": "Your assessment is now due February 9, 2027 at 8 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "complete assessment": "DIGEST"
+        }
+      },
+      "model": {
+        "ms": 1398.2689,
+        "review": null,
+        "tokens_in": 271,
+        "tokens_out": 75,
+        "events": [
+          {
+            "source": "h11-1",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-02-09T22:25:00+00:00",
+            "quote": "Complete your assessment by February 9, 2027 at 5:25 PM EST.",
+            "owner": "recipient"
+          },
+          {
+            "source": "h11-2",
+            "action": "complete assessment",
+            "change": "update",
+            "due": "2027-02-10T01:00:00+00:00",
+            "quote": "Your assessment is now due February 9, 2027 at 8 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "complete assessment": "DIGEST"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "complete assessment",
+              "kind": "request"
+            },
+            {
+              "line": 2,
+              "action": "complete assessment",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h12": {
+      "rules": {
+        "ms": 0.0312,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h12-1",
+            "action": "submit transcript",
+            "change": "open",
+            "due": "2027-02-09T22:50:00+00:00",
+            "quote": "Please submit your transcript by February 9, 2027 at 5:50 PM EST.",
+            "owner": "recipient"
+          },
+          {
+            "source": "h12-1",
+            "action": "upload portfolio",
+            "change": "open",
+            "due": "2027-02-10T02:00:00+00:00",
+            "quote": "Please upload your portfolio by February 9, 2027 at 9 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "submit transcript": "ALERT",
+          "upload portfolio": "DIGEST"
+        }
+      },
+      "model": {
+        "ms": 926.6097,
+        "review": null,
+        "tokens_in": 245,
+        "tokens_out": 43,
+        "events": [
+          {
+            "source": "h12-1",
+            "action": "submit transcript",
+            "change": "open",
+            "due": "2027-02-09T22:50:00+00:00",
+            "quote": "Please submit your transcript by February 9, 2027 at 5:50 PM EST.",
+            "owner": "recipient"
+          },
+          {
+            "source": "h12-1",
+            "action": "upload portfolio",
+            "change": "open",
+            "due": "2027-02-10T02:00:00+00:00",
+            "quote": "Please upload your portfolio by February 9, 2027 at 9 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "submit transcript": "ALERT",
+          "upload portfolio": "DIGEST"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "submit transcript",
+              "kind": "request"
+            },
+            {
+              "line": 2,
+              "action": "upload portfolio",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h13": {
+      "rules": {
+        "ms": 0.0228,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 224.6278,
+        "review": null,
+        "tokens_in": 193,
+        "tokens_out": 5,
+        "events": [],
+        "policy": {},
+        "proposal": {
+          "events": []
+        }
+      }
+    },
+    "h14": {
+      "rules": {
+        "ms": 0.0157,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 318.594,
+        "review": null,
+        "tokens_in": 213,
+        "tokens_out": 6,
+        "events": [],
+        "policy": {},
+        "proposal": {
+          "events": []
+        }
+      }
+    },
+    "h15": {
+      "rules": {
+        "ms": 0.0227,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 252.6351,
+        "review": null,
+        "tokens_in": 228,
+        "tokens_out": 5,
+        "events": [],
+        "policy": {},
+        "proposal": {
+          "events": []
+        }
+      }
+    },
+    "h16": {
+      "rules": {
+        "ms": 0.0399,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h16-1",
+            "action": "send availability",
+            "change": "open",
+            "due": "2027-02-09T22:45:00+00:00",
+            "quote": "Send your availability by February 9, 2027 at 5:45 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "send availability": "ALERT"
+        }
+      },
+      "model": {
+        "ms": 1386.8664,
+        "review": null,
+        "tokens_in": 248,
+        "tokens_out": 75,
+        "events": [
+          {
+            "source": "h16-1",
+            "action": "send availability",
+            "change": "open",
+            "due": "2027-02-09T22:45:00+00:00",
+            "quote": "Send your availability by February 9, 2027 at 5:45 PM EST.",
+            "owner": "recipient"
+          },
+          {
+            "source": "h16-2",
+            "action": "send availability",
+            "change": "update",
+            "due": "2027-02-10T00:00:00+00:00",
+            "quote": "Correction: could you send your availability by February 9, 2027 at 7 PM EST instead?",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "send availability": "DIGEST"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "send availability",
+              "kind": "request"
+            },
+            {
+              "line": 2,
+              "action": "send availability",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h17": {
+      "rules": {
+        "ms": 0.0126,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 921.06,
+        "review": null,
+        "tokens_in": 211,
+        "tokens_out": 44,
+        "events": [
+          {
+            "source": "h17-1",
+            "action": "complete assessment",
+            "change": "open",
+            "due": null,
+            "quote": "The hiring team asks that you finish the coding assessment by 2027-02-09 22:30 UTC.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "complete assessment": "REVIEW"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "complete assessment",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h18": {
+      "rules": {
+        "ms": 0.0297,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h18-1",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-02-09T22:15:00+00:00",
+            "quote": "Please confirm your interview slot by February 9, 2027 at 2:15 PM PST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "confirm interview": "ALERT"
+        }
+      },
+      "model": {
+        "ms": 740.9841,
+        "review": null,
+        "tokens_in": 233,
+        "tokens_out": 24,
+        "events": [
+          {
+            "source": "h18-1",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-02-09T22:15:00+00:00",
+            "quote": "Please confirm your interview slot by February 9, 2027 at 2:15 PM PST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "confirm interview": "ALERT"
+        },
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "confirm interview",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h19": {
+      "rules": {
+        "ms": 0.0266,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [
+          {
+            "source": "h19-1",
+            "action": "send references",
+            "change": "open",
+            "due": "2027-02-09T21:30:00+00:00",
+            "quote": "Send your references by February 9, 2027 at 4:30 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": {
+          "send references": "REVIEW"
+        }
+      },
+      "model": {
+        "ms": 1164.0951,
+        "review": "unsupported action",
+        "tokens_in": 231,
+        "tokens_out": 45,
+        "events": [
+          {
+            "source": "h19-1",
+            "action": "send references",
+            "change": "open",
+            "due": "2027-02-09T21:30:00+00:00",
+            "quote": "Send your references by February 9, 2027 at 4:30 PM EST.",
+            "owner": "recipient"
+          }
+        ],
+        "policy": null,
+        "proposal": {
+          "events": [
+            {
+              "line": 1,
+              "action": "send references",
+              "kind": "request"
+            },
+            {
+              "line": 2,
+              "action": "submit transcript",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    },
+    "h20": {
+      "rules": {
+        "ms": 0.0127,
+        "review": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "events": [],
+        "policy": {}
+      },
+      "model": {
+        "ms": 818.2292,
+        "review": "unsupported action",
+        "tokens_in": 217,
+        "tokens_out": 26,
+        "events": [],
+        "policy": null,
+        "proposal": {
+          "events": [
+            {
+              "line": 2,
+              "action": "send availability",
+              "kind": "request"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "labels_sha256": "e5e4638c29eab325d5132ae36aa90733a20504dfeb8f021074be9816858c2bbc"
+}
