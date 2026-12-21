@@ -10,7 +10,7 @@ WINDOW = re.compile(
     r"\b(?:complete|finish|submit)\s+(?:(?:your|the|this|an?)\s+)?"
     r"(?:(?:online|coding|technical)\s+)?assessment\s+within\s+" + SPAN +
     r"\s+(?:of|after)\s+(?:receiving\s+this\s+(?:email|message)|receipt(?:\s+of\s+this\s+(?:email|message))?)"
-    r"(?=\s*(?:[.!?]|$))", re.I)
+    r"(?=\s*(?:[.!?]|$)|\s*\n[ \t]*[*•-](?:\s|$))", re.I)
 EXPIRY = re.compile(
     r"\b(?:interview\s+)?invitation\s+(?:will\s+expire|expires)\s+in\s+" + SPAN +
     r"(?=\s*(?:[.!?]|$))", re.I)

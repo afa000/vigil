@@ -54,6 +54,12 @@ class DeadlineCases(unittest.TestCase):
         self.assertEqual(row["outcome"], "REVIEW")
         self.assertIsNone(row["due"])
 
+    def test_list_boundary_without_punctuation(self):
+        rows = self.preview("Complete the assessment within 12 hours of receiving this email\n* Next steps")
+        self.assertEqual(rows[-1]["due"], "2028-02-29T16:00:00+00:00")
+        rows = self.preview("Complete the assessment within 12 hours of receipt\nof another document")
+        self.assertIsNone(rows[-1]["due"])
+
     def test_ambiguous_or_unrelated(self):
         for wording in ["within 5 business days of receipt", "within 3 days of the interview",
                         "within 0 days of receipt", "within two (5) days of receipt",
