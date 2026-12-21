@@ -15,6 +15,44 @@ test.beforeEach(async ({ page, request }) => {
   await expect(page.getByText('Good evening, Angel')).toBeVisible()
 })
 
+test('temporary dashboard cannot start Google sign-in', async ({ page }) => {
+  await button(page, 'Live inbox').click()
+  await expect(button(page, 'Check setup')).toBeVisible()
+  await expect(button(page, 'Continue to Google')).toHaveCount(0)
+})
+
+test('Gmail preview waits for a label and allows pausing', async ({ page }) => {
+  const calls: string[] = []
+  await page.route('**/api/inbox', async (route) => {
+    const { action, label } = route.request().postDataJSON()
+    calls.push(action)
+    await route.fulfill({
+      json: {
+        configured: true,
+        connected: true,
+        expires: Date.now() / 1000 + 600,
+        version: calls.length,
+        labels: action === 'status' ? {} : { L: 'Recruiting' },
+        paused: action === 'pause',
+        preview:
+          action === 'check'
+            ? { label, days: 7, checked: new Date().toISOString(), count: 0, threads: 0, items: [] }
+            : null,
+      },
+    })
+  })
+  await button(page, 'Live inbox').click()
+  await button(page, 'Load labels').click()
+  await expect(button(page, 'Check messages')).toBeDisabled()
+  await page.getByLabel('Gmail label').selectOption('L')
+  await button(page, 'Check messages').click()
+  await expect(page.getByText(/No matching messages/)).toBeVisible()
+  await button(page, 'Pause Gmail').click()
+  await expect(button(page, 'Resume Gmail')).toBeVisible()
+  await expect(button(page, 'Check messages')).toBeDisabled()
+  expect(calls.filter((x) => x !== 'status')).toEqual(['labels', 'check', 'pause'])
+})
+
 test('correct a vague time, verify replacement check, reload and complete', async ({ page }) => {
   await button(page, /^Submit transcript/).click()
   await expect(dialog(page)).toContainText('transcript soon')

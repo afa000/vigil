@@ -1,0 +1,231 @@
+"""One short-lived Gmail preview per local dashboard process."""
+import json
+import os
+import secrets
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from threading import RLock, Timer
+from typing import Literal
+
+import httpx
+from fastapi import HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from google_auth_oauthlib.flow import Flow
+from pydantic import BaseModel, ConfigDict, Field
+
+from gmail_reader import Gmail, InboxError, scan
+
+SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+CLIENT = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".config")) / "Vigil" / "client_secret.json"
+COOKIE = "vigil_inbox"
+
+
+def desktop_flow(path, callback):
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8-sig"))["installed"]
+        client = dict(client_id=settings["client_id"], client_secret=settings["client_secret"],
+                      auth_uri="https://accounts.google.com/o/oauth2/v2/auth",
+                      token_uri="https://oauth2.googleapis.com/token")
+        if not client["client_id"].endswith(".apps.googleusercontent.com") or not client["client_secret"]:
+            raise ValueError
+        flow = Flow.from_client_config({"installed": client}, [SCOPE],
+                                       redirect_uri=callback, autogenerate_code_verifier=True)
+        flow.oauth2session.trust_env = False
+        return flow
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise InboxError("Install a valid Google Desktop client file and try again.") from None
+
+
+def revoke(token):
+    try:
+        return httpx.post("https://oauth2.googleapis.com/revoke", data={"token": token},
+                          timeout=10, trust_env=False, follow_redirects=False).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+class LiveCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    action: Literal["status", "connect", "labels", "check", "source", "pause", "resume", "clear", "disconnect"]
+    label: str = Field(default="", max_length=160)
+    days: Literal[1, 7, 30] = 7
+    index: int = Field(default=0, ge=0)
+    version: int = 0
+
+
+class Pilot:
+    def __init__(self, path=CLIENT):
+        self.path = path
+        self.lock = RLock()
+        self.timer = None
+        self.version = 0
+        self.reset()
+
+    def reset(self):
+        if self.timer:
+            self.timer.cancel()
+        self.owner = self.token = self.state = ""
+        self.flow = self.preview = None
+        self.labels = {}
+        self.expires = 0
+        self.paused = False
+        self.version += 1
+
+    def expire(self, deadline):
+        with self.lock:
+            if deadline == self.expires:
+                self.reset()
+
+    def limit(self, seconds):
+        if self.timer:
+            self.timer.cancel()
+        self.expires = time.time() + seconds
+        self.timer = Timer(seconds, self.expire, args=[self.expires])
+        self.timer.daemon = True
+        self.timer.start()
+
+    def begin(self, callback, response):
+        if self.token:
+            raise InboxError("Disconnect the current account before signing in again.")
+        flow = desktop_flow(self.path, callback)
+        url, state = flow.authorization_url(access_type="online", prompt="select_account consent",
+                                            include_granted_scopes="false")
+        self.reset()
+        self.flow, self.state = flow, state
+        self.owner = secrets.token_urlsafe(32)
+        self.limit(600)
+        response.set_cookie(COOKIE, self.owner, httponly=True, samesite="lax", max_age=4300, path="/")
+        return {"url": url}
+
+    def finish(self, owner, state, code):
+        with self.lock:
+            if not self.flow or not owner or self.owner != owner or self.state != state:
+                return False
+            flow = self.flow
+            self.flow = None
+            try:
+                if not code or time.time() >= self.expires:
+                    raise ValueError
+                grant = flow.fetch_token(code=code, timeout=15)
+                scopes = grant.get("scope", [])
+                if isinstance(scopes, str):
+                    scopes = scopes.split()
+                lifetime = min(3600, int(grant["expires_in"]) - 30)
+                if set(scopes) != {SCOPE} or lifetime <= 0 or not grant["access_token"]:
+                    raise ValueError
+                self.token = grant["access_token"]
+                self.limit(lifetime)
+                self.version += 1
+                return True
+            except Exception:
+                # OAuth errors can include sensitive response fields.
+                self.reset()
+                return False
+
+    def status(self):
+        return dict(configured=self.path.is_file(), connected=bool(self.token), paused=self.paused,
+                    labels=self.labels, preview=self.preview, version=self.version, expires=self.expires)
+
+    def require(self, owner):
+        if not self.token or self.owner != owner or time.time() >= self.expires:
+            raise InboxError("Session ended. Sign in again to check Gmail.")
+        if self.paused:
+            raise InboxError("Resume Gmail before checking messages.")
+
+    def read(self, owner, cmd):
+        with self.lock:
+            self.require(owner)
+            version = self.version
+            token = self.token
+            if version != cmd.version:
+                raise InboxError("The session changed. Refresh the inbox.")
+            if cmd.action == "check" and cmd.label not in self.labels:
+                raise InboxError("Select a custom Gmail label first.")
+            if cmd.action == "source":
+                if not self.preview or cmd.index >= len(self.preview["items"]):
+                    raise InboxError("Check Gmail again to refresh this item.")
+                item = self.preview["items"][cmd.index]
+                label = self.preview["label"]
+
+        # Never hold the lock during mail requests. Pausing, clearing or disconnecting
+        # invalidates an in-flight check before its next fetch or snapshot replacement.
+        def check():
+            with self.lock:
+                self.require(owner)
+                if version != self.version:
+                    raise InboxError("The session changed. Check the current selection.")
+
+        gmail = Gmail(token)
+        try:
+            check()
+            if cmd.action == "labels":
+                labels = gmail.labels()
+            elif cmd.action == "check":
+                result = scan(gmail, cmd.label, cmd.days, datetime.now(timezone.utc), check)
+            else:
+                _, message = gmail.message(item["source"], label)
+                quote = message["body"]
+                if "line" in item:
+                    quote = quote.splitlines()[item["line"]]
+        finally:
+            gmail.client.close()
+        with self.lock:
+            check()
+            if cmd.action == "source":
+                return {"quote": quote[:450] or "No readable text. Check the message in Gmail.",
+                        "received": message["received_at"]}
+            if cmd.action == "check":
+                self.preview = result
+            else:
+                self.labels = labels
+            self.version += 1
+            return self.status()
+
+    def execute(self, cmd, request, response):
+        owner = request.cookies.get(COOKIE)
+        with self.lock:
+            if self.expires and self.expires <= time.time():
+                self.reset()
+            if self.owner and owner != self.owner:
+                raise InboxError("Another browser has an active session. Disconnect there first.")
+            if cmd.action == "connect":
+                if request.url.hostname != "127.0.0.1":
+                    raise InboxError("Open Vigil at 127.0.0.1 to sign in.")
+                return self.begin(str(request.base_url) + "oauth/gmail", response)
+            if cmd.action == "status":
+                return self.status()
+            if self.version != cmd.version or not owner or self.owner != owner:
+                raise InboxError("Session changed. Refresh the inbox.")
+            if cmd.action == "disconnect":
+                token = self.token
+                self.reset()
+                response.delete_cookie(COOKIE)
+                return dict(self.status(), revoked=not token or revoke(token))
+            if cmd.action in ("pause", "resume", "clear"):
+                if cmd.action == "clear":
+                    self.preview = None
+                    self.labels = {}
+                else:
+                    self.paused = cmd.action == "pause"
+                self.version += 1
+                return self.status()
+        return self.read(owner, cmd)
+
+
+def install(app, pilot):
+    @app.post("/api/inbox")
+    def inbox(cmd: LiveCommand, request: Request, response: Response):
+        try:
+            return pilot.execute(cmd, request, response)
+        except InboxError as error:
+            raise HTTPException(400, str(error)) from None
+        except Exception:
+            raise HTTPException(502, "Gmail check failed. The last successful preview is unchanged.") from None
+
+    @app.get("/oauth/gmail")
+    def callback(request: Request):
+        params = request.query_params
+        ok = pilot.finish(request.cookies.get(COOKIE), params.get("state"), params.get("code"))
+        return RedirectResponse("/#inbox" if ok else "/#inbox-denied", status_code=303,
+                                headers={"Referrer-Policy": "no-referrer"})

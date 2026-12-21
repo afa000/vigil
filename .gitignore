@@ -9,6 +9,8 @@ __pycache__/
 *.db
 *.log
 credentials*.json
+client_secret*.json
+*apps.googleusercontent.com*.json
 token*.json
 private/
 local-data/

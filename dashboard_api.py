@@ -1,4 +1,4 @@
-"""Loopback-only UI for the fictional Vigil evening. No real-time worker or mailbox."""
+"""Loopback dashboard with isolated demo and optional Gmail preview."""
 import secrets
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from reminders import LEAD, open_store, utc
+from live_inbox import Pilot, install
 from vigil import Commitment, Context, Policy
 
 ROOT = Path(__file__).resolve().parent
@@ -257,7 +258,7 @@ def apply(store, cmd):
     db.execute("UPDATE demo SET version=version+1")
 
 
-def create_app(path, static=ROOT / "dashboard" / "dist"):
+def create_app(path, static=ROOT / "dashboard" / "dist", *, pilot=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open_store(path) as store:
@@ -268,6 +269,7 @@ def create_app(path, static=ROOT / "dashboard" / "dist"):
                     raise ValueError("Use a separate database for the dashboard demo.")
                 seed(store)
     app = FastAPI(openapi_url=None)
+    install(app, pilot or Pilot())
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     token = secrets.token_urlsafe(32)
 
@@ -316,6 +318,7 @@ if __name__ == "__main__":
         parser.error("Build the dashboard first with npm --prefix dashboard run build")
     if args.temporary:
         with TemporaryDirectory() as folder:
-            uvicorn.run(create_app(Path(folder) / "demo.db"), host="127.0.0.1", port=args.port, proxy_headers=False)
+            uvicorn.run(create_app(Path(folder) / "demo.db", pilot=Pilot(Path(folder) / "disabled.json")),
+                        host="127.0.0.1", port=args.port, proxy_headers=False, access_log=False)
     else:
-        uvicorn.run(create_app(args.db), host="127.0.0.1", port=args.port, proxy_headers=False)
+        uvicorn.run(create_app(args.db), host="127.0.0.1", port=args.port, proxy_headers=False, access_log=False)

@@ -31,6 +31,7 @@ import {
 import '@fontsource-variable/dm-sans'
 import './style.css'
 import Dusk from './Dusk'
+import LiveInbox from './LiveInbox'
 import {
   Activity,
   Modal,
@@ -52,6 +53,7 @@ const nav = [
   ['Needs review', CircleAlert],
   ['Held in focus', BellOff],
   ['Activity', History],
+  ['Live inbox', Mail],
 ] as const
 const titles: Record<string, string> = {
   add: 'Add reminder',
@@ -87,7 +89,8 @@ async function request(action?: string, data?: State, fields?: Fields): Promise<
 
 function Dashboard() {
   const [data, setData] = useState<State>()
-  const [page, setPage] = useState('Overview')
+  const [page, setPage] = useState(location.hash.startsWith('#inbox') ? 'Live inbox' : 'Overview')
+  const live = page === 'Live inbox'
   const [modal, setModal] = useState('')
   const [mobile, setMobile] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -151,6 +154,7 @@ function Dashboard() {
   const atRisk = preview.filter((p) => p.due <= end && p.decision === 'HOLD')
   const overview = page === 'Overview'
   const go = (name: string) => {
+    window.history.replaceState(null, '', name === 'Live inbox' ? '/#inbox' : '/')
     setPage(name)
     setMobile(false)
     setFilter('Open')
@@ -232,7 +236,7 @@ function Dashboard() {
       <div>
         <strong>
           <i className={paused ? 'disabled' : ''} />
-          {paused ? 'Vigil paused' : 'Vigil active'}
+          {paused ? 'Demo paused' : 'Demo active'}
         </strong>
         <small>Last sync {clock(data.synced)}</small>
       </div>
@@ -310,7 +314,7 @@ function Dashboard() {
             </button>
           ))}
         </nav>
-        <div className="sideBottom">
+        {!live && <div className="sideBottom">
           {status}
           <button className="settings" onClick={() => show('settings')}>
             <Settings2 />
@@ -323,7 +327,7 @@ function Dashboard() {
               <small>Local workspace</small>
             </div>
           </div>
-        </div>
+        </div>}
       </aside>
       <main>
         <header>
@@ -331,6 +335,7 @@ function Dashboard() {
             <Menu />
           </button>
           <h1>{page}</h1>
+          {!live && <>
           <button className="clock" onClick={() => show('clock')}>
             <Clock3 />
             <span>Demo clock</span>
@@ -341,7 +346,9 @@ function Dashboard() {
             <Plus />
             <span>Add reminder</span>
           </button>
+          </>}
         </header>
+        {live ? <LiveInbox token={data.token}/> : <>
         {error && !modal && (
           <div className="warning" role="alert">
             {error}
@@ -450,6 +457,7 @@ function Dashboard() {
             </div>
           )}
         </div>
+        </>}
       </main>
       {notice && !modal && (
         <div className="toast" role="status">
@@ -674,8 +682,8 @@ function Dashboard() {
             <>
               {status}
               <p>
-                <ShieldCheck /> Local demo only. Emails are fictional. Alerts appear in Activity. No inbox,
-                notification service or model is connected.
+                <ShieldCheck /> These demo reminders are fictional. Alerts appear in Activity. Live inbox
+                has its own session and controls.
               </p>
               <p>
                 <Timer /> One-hour warning window · Fixed EST (UTC−05:00)

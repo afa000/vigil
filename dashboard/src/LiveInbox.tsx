@@ -1,0 +1,406 @@
+import { useEffect, useState } from 'react'
+import {
+  Mail,
+  ShieldCheck,
+  Timer,
+  Eye,
+  RefreshCw,
+  Pause,
+  Play,
+  ChevronRight,
+  LockKeyhole,
+  Trash2,
+  Unplug,
+  CircleAlert,
+} from 'lucide-react'
+import { Modal } from './ui'
+import Dusk from './Dusk'
+import './inbox.css'
+
+type Proposal = { action: string; outcome: string; reason: string; due: string | null }
+type Session = {
+  connected: boolean
+  configured: boolean
+  paused: boolean
+  version: number
+  expires: number
+  labels: Record<string, string>
+  preview: null | {
+    label: string
+    days: number
+    checked: string
+    count: number
+    threads: number
+    items: Proposal[]
+  }
+}
+const verdict: Record<string, string> = {
+  ALERT: 'Would alert',
+  REVIEW: 'Needs review',
+  DIGEST: 'Later',
+  CANCELED: 'Withdrawn',
+}
+const localTime = (value: string | number) =>
+  new Date(value).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  })
+
+export default function LiveInbox({ token }: { token: string }) {
+  const [session, setSession] = useState<Session>()
+  const [label, setLabel] = useState('')
+  const [days, setDays] = useState(7)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(
+    location.hash === '#inbox-denied'
+      ? 'Google sign-in was canceled or expired. Try again when ready.'
+      : '',
+  )
+  const [confirm, setConfirm] = useState('')
+  const [source, setSource] = useState<{ quote: string; received: string; item: Proposal }>()
+  const [message, setMessage] = useState('')
+  const [consent, setConsent] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const preview = session?.preview
+  async function act(action: string, index = 0) {
+    setBusy(true)
+    if (action !== 'status') setError('')
+    setMessage('')
+    setConfirm('')
+    setSource(undefined)
+    try {
+      const res = await fetch('/api/inbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Vigil': token },
+        body: JSON.stringify({ action, index, version: session?.version || 0, label, days }),
+      })
+      const body = await res.json()
+      if (!res.ok)
+        throw new Error(
+          typeof body.detail === 'string' ? body.detail : 'Check your selection and try again.',
+        )
+      if (action === 'connect') {
+        location.assign(body.url)
+        return
+      }
+      if (action === 'source' && preview) {
+        setSource({ quote: body.quote, received: body.received, item: preview.items[index] })
+        return
+      }
+      setSession(body)
+      setLoaded(action === 'labels' || Object.keys(body.labels).length > 0)
+      if (action === 'status') {
+        setLabel(body.preview?.label || '')
+        setDays(body.preview?.days || 7)
+      } else if (action === 'clear' || action === 'disconnect') {
+        setLabel('')
+        setConsent(false)
+        setMessage(
+          action === 'clear'
+            ? 'Preview and label list cleared. Gmail is unchanged.'
+            : 'Disconnected. This session and its preview have been cleared.',
+        )
+        if (body.revoked === false)
+          setError(
+            'Vigil cleared this session. Google revocation was not confirmed. Remove access in your Google Account.',
+          )
+      } else if (action === 'labels' && !body.labels[label]) setLabel('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Connection interrupted. Refresh your inbox.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => {
+    void act('status')
+  }, [])
+  useEffect(() => {
+    if (!session?.connected) return
+    const timeout = setTimeout(
+      () => {
+        setSession(undefined)
+        setSource(undefined)
+        setConfirm('')
+        setLabel('')
+        setConsent(false)
+        setError('Session expired. Sign in again to check Gmail.')
+        void act('status')
+      },
+      Math.max(0, session.expires * 1000 - Date.now() + 300),
+    )
+    return () => clearTimeout(timeout)
+  }, [session])
+  return (
+    <div className="live stack">
+      <section className="banner">
+        <Dusk />
+        <div className="greeting">
+          <div>
+            <ShieldCheck />
+            Read-only Gmail pilot
+          </div>
+          <h2>
+            {session?.connected
+              ? session.paused
+                ? 'Checks paused'
+                : 'Gmail connected'
+              : 'Connect your inbox'}
+          </h2>
+          <p>Review proposed reminders before any alerts go out.</p>
+        </div>
+      </section>
+      {error && (
+        <div role="alert" className="warning">
+          <CircleAlert />
+          {error}
+          <button
+            className="link"
+            onClick={() => {
+              setError('')
+              void act('status')
+            }}
+          >
+            Refresh
+          </button>
+        </div>
+      )}
+      {message && (
+        <p role="status" className="success">
+          {message}
+        </p>
+      )}
+      {!session && !error && <p>Checking connection…</p>}
+      {session && !session.connected && (
+        <div className="columns">
+          <section className="card inboxBox">
+            <h2>
+              <Mail />
+              Read one label at a time
+            </h2>
+            <p>
+              Google’s read-only permission allows Vigil to view messages and settings across your mailbox.
+              The label filter is enforced by Vigil.
+            </p>
+            <p>
+              After sign-in, load your custom label names and choose a label and date range. Each check
+              reads up to 50 matching messages. Local rules look for requests, deadline changes and
+              cancellations.
+            </p>
+            <p>
+              Vigil keeps the access token, label list and proposed tasks in memory for up to an hour.
+              Bodies are discarded after processing. Opening evidence fetches the message again.
+            </p>
+            {session.configured ? (
+              <>
+                <label className="consent">
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                  I understand the mailbox permission and want to connect Gmail.
+                </label>
+                <button className="primary" disabled={!consent || busy} onClick={() => act('connect')}>
+                  Continue to Google <ChevronRight />
+                </button>
+              </>
+            ) : (
+              <div className="setup">
+                <strong>Desktop client needed</strong>
+                <p>
+                  Save the Google Desktop OAuth file as <code>%LOCALAPPDATA%\Vigil\client_secret.json</code>{' '}
+                  on Windows. Keep it outside the project.
+                </p>
+                <button className="secondary" disabled={busy} onClick={() => act('status')}>
+                  <RefreshCw />
+                  Check setup
+                </button>
+              </div>
+            )}
+          </section>
+          <section className="card inboxBox">
+            <h2>
+              <LockKeyhole />
+              Your controls
+            </h2>
+            <h3>Choose specific mail</h3>
+            <p>
+              Create a custom Gmail label for a few recruiting emails. Include any updates you want Vigil to
+              consider.
+            </p>
+            <h3>Nothing sent or changed</h3>
+            <p>
+              No model calls, email writes, background checks or notifications. The demo clock and its
+              database stay separate.
+            </p>
+            <h3>Clear or disconnect</h3>
+            <p>
+              Clear the preview any time. Disconnect to clear the session and ask Google to revoke this
+              project’s access.
+            </p>
+            <a href="https://myaccount.google.com/connections" rel="noreferrer" target="_blank">
+              Manage Google access
+            </a>
+          </section>
+        </div>
+      )}
+      {session?.connected && (
+        <>
+          <section className="card inboxBox">
+            <div className="spread">
+              <h2>
+                <Mail />
+                Message selection
+              </h2>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => act(session.paused ? 'resume' : 'pause')}
+              >
+                {session.paused ? <Play /> : <Pause />}
+                {session.paused ? 'Resume Gmail' : 'Pause Gmail'}
+              </button>
+            </div>
+            <p>
+              Checks run only when requested. Use a dedicated label, including any follow-up messages. Only
+              matching messages count, even in the same thread.
+            </p>
+            <div className="selection">
+              <button className="secondary" disabled={busy || session.paused} onClick={() => act('labels')}>
+                <RefreshCw />
+                {loaded ? 'Refresh labels' : 'Load labels'}
+              </button>
+              <label>
+                Gmail label
+                <select
+                  disabled={busy || session.paused || !loaded}
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                >
+                  <option value="">Choose a label</option>
+                  {Object.entries(session.labels).map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Received
+                <select
+                  disabled={busy || session.paused}
+                  value={days}
+                  onChange={(e) => setDays(Number(e.target.value))}
+                >
+                  <option value={1}>Last day</option>
+                  <option value={7}>Last 7 days</option>
+                  <option value={30}>Last 30 days</option>
+                </select>
+              </label>
+              <button
+                className="primary"
+                disabled={busy || !label || session.paused}
+                onClick={() => act('check')}
+              >
+                <Eye />
+                {busy ? 'Working…' : 'Check messages'}
+              </button>
+            </div>
+            {loaded && !Object.keys(session.labels).length && (
+              <p>Create a custom label in Gmail and refresh labels.</p>
+            )}
+            <small>
+              <Timer /> Session ends by {localTime(session.expires * 1000)}. No alerts will be sent.
+            </small>
+          </section>
+          <section className="card inboxBox">
+            <h2>Reminder preview</h2>
+            {preview ? (
+              <>
+                <p>
+                  {session.labels[preview.label] || 'Previous label'} · {preview.days} day window ·{' '}
+                  {preview.count} messages across {preview.threads} threads
+                </p>
+                <small>
+                  Last successful check {localTime(preview.checked)}. Decisions reflect that moment, outside
+                  focus.
+                </small>
+                {preview.items.length === 0 && (
+                  <p>No matching messages. Try another label or date range.</p>
+                )}
+                {preview.items.map((item, index) => (
+                  <button
+                    className="task"
+                    disabled={session.paused || busy}
+                    key={index}
+                    onClick={() => act('source', index)}
+                  >
+                    <span className="grow">
+                      <strong>{item.action}</strong>
+                      <small>{item.due ? localTime(item.due) : item.reason}</small>
+                    </span>
+                    <span className={'flag ' + item.outcome}>{verdict[item.outcome]}</span>
+                    <ChevronRight className="arrow" />
+                  </button>
+                ))}
+                <p>
+                  Open a row to fetch its source excerpt. Check Gmail directly before relying on a deadline.
+                </p>
+              </>
+            ) : (
+              <p>Choose a label and check messages to see proposals. Your demo reminders stay separate.</p>
+            )}
+          </section>
+          <div className="actions">
+            <button
+              className="secondary"
+              disabled={busy || (!preview && !loaded)}
+              onClick={() => setConfirm('clear')}
+            >
+              <Trash2 />
+              Clear preview
+            </button>
+            <button className="secondary" disabled={busy} onClick={() => setConfirm('disconnect')}>
+              <Unplug />
+              Disconnect
+            </button>
+          </div>
+          {source && (
+            <Modal title={source.item.action} close={() => setSource(undefined)}>
+              <p>{source.item.reason}</p>
+              <details open>
+                <summary>
+                  <Mail />
+                  Message excerpt
+                </summary>
+                <small>{localTime(source.received)}</small>
+                <blockquote dir="auto">{source.quote}</blockquote>
+              </details>
+            </Modal>
+          )}
+          {confirm && (
+            <Modal
+              title={confirm === 'clear' ? 'Clear preview?' : 'Disconnect Gmail?'}
+              close={() => setConfirm('')}
+            >
+              <p>
+                {confirm === 'clear'
+                  ? 'Remove the local results and label list. Keep this session connected.'
+                  : 'Clear this local session and ask Google to revoke all access granted to this Google Cloud project.'}{' '}
+                Your original emails stay in Gmail.
+              </p>
+              <div className="actions">
+                <button className="secondary" onClick={() => setConfirm('')}>
+                  Cancel
+                </button>
+                <button className="primary" onClick={() => act(confirm)}>
+                  {confirm === 'clear' ? 'Clear preview' : 'Disconnect'}
+                </button>
+              </div>
+            </Modal>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
