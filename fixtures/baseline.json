@@ -1,0 +1,310 @@
+{
+  "counts": {
+    "expected_tasks": 10,
+    "predicted_tasks": 9,
+    "matched_tasks": 9,
+    "explicit_times": 9,
+    "correct_times": 7,
+    "unsupported_times": 0,
+    "exact_events": 10,
+    "expected_events": 12,
+    "exact_threads": 10,
+    "threads": 12
+  },
+  "cases": [
+    {
+      "id": "t01",
+      "exact": true,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m01a",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-01-15T01:45:00+00:00",
+            "quote": "Please complete the coding assessment by January 14, 2027 at 8:45 PM EST.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m01a",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-01-15T01:45:00+00:00",
+            "quote": "Please complete the coding assessment by January 14, 2027 at 8:45 PM EST.",
+            "owner": "recipient"
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "t02",
+      "exact": true,
+      "comparisons": []
+    },
+    {
+      "id": "t03",
+      "exact": true,
+      "comparisons": []
+    },
+    {
+      "id": "t04",
+      "exact": false,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m04a",
+            "action": "send availability",
+            "change": "open",
+            "due": "2027-01-14T21:30:00+00:00",
+            "quote": "Would you be able to send your availability by January 14, 2027 at 4:30 PM EST?",
+            "owner": "recipient"
+          },
+          "predicted": null,
+          "errors": [
+            "missed event"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t05",
+      "exact": true,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m05a",
+            "action": "submit transcript",
+            "change": "open",
+            "due": null,
+            "quote": "Please submit your transcript soon.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m05a",
+            "action": "submit transcript",
+            "change": "open",
+            "due": null,
+            "quote": "Please submit your transcript soon.",
+            "owner": "recipient"
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "t06",
+      "exact": true,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m06a",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-01-15T02:00:00+00:00",
+            "quote": "Confirm your interview slot by January 14, 2027 at 6:00 PM PST.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m06a",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-01-15T02:00:00+00:00",
+            "quote": "Confirm your interview slot by January 14, 2027 at 6:00 PM PST.",
+            "owner": "recipient"
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "t07",
+      "exact": true,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m07a",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-01-15T01:45:00+00:00",
+            "quote": "Complete the coding assessment by January 14, 2027 at 8:45 PM EST.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m07a",
+            "action": "complete assessment",
+            "change": "open",
+            "due": "2027-01-15T01:45:00+00:00",
+            "quote": "Complete the coding assessment by January 14, 2027 at 8:45 PM EST.",
+            "owner": "recipient"
+          },
+          "errors": []
+        },
+        {
+          "expected": {
+            "source": "m07b",
+            "action": "complete assessment",
+            "change": "update",
+            "due": "2027-01-15T03:30:00+00:00",
+            "quote": "Your coding assessment is now due January 14, 2027 at 10:30 PM EST.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m07b",
+            "action": "complete assessment",
+            "change": "update",
+            "due": "2027-01-15T03:30:00+00:00",
+            "quote": "Your coding assessment is now due January 14, 2027 at 10:30 PM EST.",
+            "owner": "recipient"
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "t08",
+      "exact": true,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m08a",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-01-14T20:00:00+00:00",
+            "quote": "Please confirm your interview slot by January 14, 2027 at 3:00 PM EST.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m08a",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-01-14T20:00:00+00:00",
+            "quote": "Please confirm your interview slot by January 14, 2027 at 3:00 PM EST.",
+            "owner": "recipient"
+          },
+          "errors": []
+        },
+        {
+          "expected": {
+            "source": "m08b",
+            "action": "confirm interview",
+            "change": "cancel",
+            "due": null,
+            "quote": "Your interview is canceled. No response is needed.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m08b",
+            "action": "confirm interview",
+            "change": "cancel",
+            "due": null,
+            "quote": "Your interview is canceled. No response is needed.",
+            "owner": "recipient"
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "t09",
+      "exact": true,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m09a",
+            "action": "submit transcript",
+            "change": "open",
+            "due": "2027-01-15T00:00:00+00:00",
+            "quote": "Submit your transcript by January 14, 2027 at 7 PM EST.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m09a",
+            "action": "submit transcript",
+            "change": "open",
+            "due": "2027-01-15T00:00:00+00:00",
+            "quote": "Submit your transcript by January 14, 2027 at 7 PM EST.",
+            "owner": "recipient"
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "t10",
+      "exact": false,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m10a",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-01-14T18:00:00+00:00",
+            "quote": "Please confirm your interview slot by January 14, 2027 at 1:00 PM EST.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m10a",
+            "action": "confirm interview",
+            "change": "open",
+            "due": "2027-01-14T18:00:00+00:00",
+            "quote": "Please confirm your interview slot by January 14, 2027 at 1:00 PM EST.",
+            "owner": "recipient"
+          },
+          "errors": []
+        },
+        {
+          "expected": {
+            "source": "m10a",
+            "action": "upload portfolio",
+            "change": "open",
+            "due": "2027-01-15T02:15:00+00:00",
+            "quote": "Upload your portfolio by 2027-01-15 02:15 UTC.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m10a",
+            "action": "upload portfolio",
+            "change": "open",
+            "due": null,
+            "quote": "Upload your portfolio by 2027-01-15 02:15 UTC.",
+            "owner": "recipient"
+          },
+          "errors": [
+            "missing time"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t11",
+      "exact": true,
+      "comparisons": [
+        {
+          "expected": {
+            "source": "m11a",
+            "action": "send references",
+            "change": "open",
+            "due": null,
+            "quote": "Please send your references by January 14, 2027 at 5:00 PM.",
+            "owner": "recipient"
+          },
+          "predicted": {
+            "source": "m11a",
+            "action": "send references",
+            "change": "open",
+            "due": null,
+            "quote": "Please send your references by January 14, 2027 at 5:00 PM.",
+            "owner": "recipient"
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "t12",
+      "exact": true,
+      "comparisons": []
+    }
+  ]
+}

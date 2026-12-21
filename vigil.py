@@ -51,11 +51,13 @@ class Policy:
             if not ctx.allow_urgent:
                 return Decision.HOLD, "Focus mode blocks every interruption"
             if remind_at > ctx.now:
-                return Decision.HOLD, f"Recheck at {min(remind_at, ctx.focus_until):%H:%M %z}"
+                recheck = min(remind_at, ctx.focus_until).astimezone(ctx.now.tzinfo)
+                return Decision.HOLD, f"Recheck at {recheck:%H:%M %z}"
         if remind_at > ctx.now:
             return Decision.DIGEST, "Outside the reminder window"
         self.alerted.add(key)
-        return Decision.ALERT, f"Due at {item.due:%H:%M %z} within the reminder window"
+        local_due = item.due.astimezone(ctx.now.tzinfo)
+        return Decision.ALERT, f"Due at {local_due:%H:%M %z} within the reminder window"
 
 
 def demo():

@@ -1,0 +1,12 @@
+{"id":"t01","events":[{"source":"m01a","owner":"recipient","action":"complete assessment","change":"open","due":"2027-01-15T01:45:00+00:00","quote":"Please complete the coding assessment by January 14, 2027 at 8:45 PM EST."}]}
+{"id":"t02","events":[]}
+{"id":"t03","events":[]}
+{"id":"t04","events":[{"source":"m04a","owner":"recipient","action":"send availability","change":"open","due":"2027-01-14T21:30:00+00:00","quote":"Would you be able to send your availability by January 14, 2027 at 4:30 PM EST?"}]}
+{"id":"t05","events":[{"source":"m05a","owner":"recipient","action":"submit transcript","change":"open","due":null,"quote":"Please submit your transcript soon."}]}
+{"id":"t06","events":[{"source":"m06a","owner":"recipient","action":"confirm interview","change":"open","due":"2027-01-15T02:00:00+00:00","quote":"Confirm your interview slot by January 14, 2027 at 6:00 PM PST."}]}
+{"id":"t07","events":[{"source":"m07a","owner":"recipient","action":"complete assessment","change":"open","due":"2027-01-15T01:45:00+00:00","quote":"Complete the coding assessment by January 14, 2027 at 8:45 PM EST."},{"source":"m07b","owner":"recipient","action":"complete assessment","change":"update","due":"2027-01-15T03:30:00+00:00","quote":"Your coding assessment is now due January 14, 2027 at 10:30 PM EST."}]}
+{"id":"t08","events":[{"source":"m08a","owner":"recipient","action":"confirm interview","change":"open","due":"2027-01-14T20:00:00+00:00","quote":"Please confirm your interview slot by January 14, 2027 at 3:00 PM EST."},{"source":"m08b","owner":"recipient","action":"confirm interview","change":"cancel","due":null,"quote":"Your interview is canceled. No response is needed."}]}
+{"id":"t09","events":[{"source":"m09a","owner":"recipient","action":"submit transcript","change":"open","due":"2027-01-15T00:00:00+00:00","quote":"Submit your transcript by January 14, 2027 at 7 PM EST."}]}
+{"id":"t10","events":[{"source":"m10a","owner":"recipient","action":"confirm interview","change":"open","due":"2027-01-14T18:00:00+00:00","quote":"Please confirm your interview slot by January 14, 2027 at 1:00 PM EST."},{"source":"m10a","owner":"recipient","action":"upload portfolio","change":"open","due":"2027-01-15T02:15:00+00:00","quote":"Upload your portfolio by 2027-01-15 02:15 UTC."}]}
+{"id":"t11","events":[{"source":"m11a","owner":"recipient","action":"send references","change":"open","due":null,"quote":"Please send your references by January 14, 2027 at 5:00 PM."}]}
+{"id":"t12","events":[]}
