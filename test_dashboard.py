@@ -4,7 +4,7 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-if not all(find_spec(pkg) for pkg in ("fastapi", "httpx", "pydantic")):
+if not all(find_spec(pkg) for pkg in ("fastapi", "httpx", "pydantic", "google_auth_oauthlib")):
     raise unittest.SkipTest("Install requirements-dashboard.txt for the dashboard suite")
 
 from httpx import ASGITransport, AsyncClient

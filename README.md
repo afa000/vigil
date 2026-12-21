@@ -29,7 +29,16 @@ Open [Vigil on this machine](http://127.0.0.1:8765). On macOS or Linux, use `.ve
 
 ### Data and controls
 
-The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, origin and a per-process write token. It is a single-user demo for a trusted local machine. Keep it off public networks. Use only fictional inputs. The demo has no access to a mailbox, model or desktop notification service.
+The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, origin and a per-process write token. Run it on a trusted single-user machine and keep it off public networks. Use fictional inputs in the demo. Gmail is a separate, opt-in preview.
+
+### Optional read-only Gmail preview
+
+1. Enable the Gmail API in a dedicated Google Cloud project. Configure Google Auth Platform for Testing, add your test account and create a [Desktop OAuth client](https://developers.google.com/identity/protocols/oauth2/native-app). Save its JSON outside the checkout at `%LOCALAPPDATA%\Vigil\client_secret.json` on Windows or `~/.config/Vigil/client_secret.json` elsewhere. The temporary server disables this integration.
+2. In Gmail, apply a custom label to a few fictional recruiting messages and their updates. Open [Live inbox](http://127.0.0.1:8765/#inbox), review the disclosure and sign in. Google's [gmail.readonly permission](https://developers.google.com/workspace/gmail/api/auth/scopes) covers the mailbox. Vigil enforces the label filter locally through its requests.
+3. Choose **Load labels**, pick a custom label and select 1, 7 or 30 days. **Check messages** reads up to 50 [matching messages](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list). A later cancellation outside that selection may be missed. A failed or oversized check preserves the last complete preview. Check its timestamp. Open a proposal to fetch a short excerpt again.
+4. **Pause Gmail** blocks new reads. **Clear preview** forgets the results and labels. **Disconnect** also asks Google to revoke the project's grant. If revocation fails or the server closes first, remove access in [Google Account connections](https://myaccount.google.com/connections).
+
+The pilot uses local rules and a real clock outside focus. It never sends mail, runs a model, schedules alerts or writes messages to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The server holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
 
 The clock starts at 7 PM EST on January 14, 2027. Upcoming mail stays hidden until the clock reaches its receipt time. The focus preview covers known reminders only. Clock steps visit scheduled checks and incoming email in order. Focus changes and resume also run eligible checks. There is no wall-clock polling in this mode.
 
@@ -213,6 +222,6 @@ The original demo supplies the latest version at each step. The inbox replay rec
 
 ## Next experiment
 
-Test a read-only, opt-in inbox import with a separate account and delivery disabled. Check what the user can inspect, revoke and remove before enabling any notifications.
+Compare a labeled test conversation against the Gmail preview. Include an extension, an out-of-window cancellation and an unreadable attachment. Record aggregate misses before considering any notifications.
 
 Use fictional fixtures only in this repository. Keep real messages, account credentials and personal databases outside the checkout.
