@@ -38,11 +38,21 @@ The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, or
 3. Choose **Load labels**, pick a custom label and select 1, 7 or 30 days. **Check messages** reads up to 50 [matching messages](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list). A later cancellation outside that selection may be missed. A failed or oversized check preserves the last complete preview. Check its timestamp. Open a proposal to fetch a short excerpt again.
 4. **Pause Gmail** blocks new reads. **Clear preview** forgets the results and labels. **Disconnect** also asks Google to revoke the project's grant. If revocation fails or the server closes first, remove access in [Google Account connections](https://myaccount.google.com/connections).
 
-The pilot uses a real clock outside focus. It never sends mail, schedules alerts or writes messages to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The server holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
+The preview uses the real clock. Vigil never sends mail or writes message bodies to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The server holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
+
+### Monitor saved deadlines and a reviewed selection
+
+In **Live inbox**, **Monitor saved tasks** starts quiet checks every five seconds, even while signed out. **Watch this selection** also checks Gmail immediately and every five minutes using the last preview's label, rolling time window and extraction method. New matches can enter that window. Stop watching before changing the selection. An unchanged set of message IDs skips body reads and inference. Preview decisions still reflect the last full scan. A change rebuilds the preview within the same message limits. If a check fails, review the previous preview and try a manual scan. A sixth matching message exceeds the local comparison limit.
+
+**Enable desktop alerts** opts into generic Windows notifications for active saved tasks due in the next hour. Review dates before enabling. Proposals alone never trigger alerts. **Focus 30 min** holds all interruptions. When focus or snooze ends, only future deadlines still in range qualify. Check the list for missed deadlines. The demo clock and demo pause controls have no effect here.
+
+The [monitor](monitor.py) batches tasks eligible in the same check. SQLite reserves each task, deadline and snooze time before calling Windows PowerShell. The attempt and its outcome survive restarts until you forget the task. An edited deadline or new snooze can qualify again. A crash after reservation can lose a reminder. Vigil avoids repeating uncertain submissions. Windows settings can suppress a banner even after submission succeeds.
+
+Checks continue with the tab closed while the local server runs and the machine is awake. Clearing the preview stops the Gmail watch only. **Stop monitoring**, **Pause Gmail**, starting sign-in, disconnecting, session expiry and server shutdown turn off both checks and alerts. Settings start off after restart. There is no startup service or unattended token renewal.
 
 ### Keep your decisions across restarts
 
-In **Live inbox**, choose **Save task** or **Dismiss** on a reconciled group. Scanning alone saves nothing. A save uses the action name and parsed deadline. Estimated times stay in review. Use **Edit** for a more useful title or a corrected local deadline. **Snooze** hides a task from the active list until a future time before its deadline. No notification is scheduled.
+In **Live inbox**, choose **Save task** or **Dismiss** on a reconciled group. Scanning alone saves nothing. A save uses the action name and parsed deadline. Estimated times stay in review. Use **Edit** for a more useful title or a corrected local deadline. **Snooze** hides a task from the active list until a future time before its deadline.
 
 **Done** and **Dismiss** move tasks into **Completed and dismissed**. **Reopen** returns them to the active list. **Forget** removes a local decision and its source links after confirmation. A future scan can propose it again. Clear preview, disconnect and demo reset leave saved decisions intact.
 
@@ -258,6 +268,6 @@ The original demo supplies the latest version at each step. The inbox replay rec
 
 ## Next experiment
 
-Compare a labeled test conversation against the Gmail preview. Include an extension, an out-of-window cancellation and an unreadable attachment. Record aggregate misses before considering any notifications.
+Compare a labeled test conversation against the Gmail preview. Include an extension, an out-of-window cancellation and an unreadable attachment. Record how often changes would require correcting a saved deadline.
 
 Use fictional fixtures only in this repository. Keep real messages, account credentials and personal databases outside the checkout.

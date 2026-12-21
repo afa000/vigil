@@ -108,7 +108,7 @@ export default function SavedTasks({
       ) : (
         <p>
           Available on this computer after sign-out. Snoozing moves a task out of the active list until its
-          wake time. No notifications are sent.
+          wake time. Desktop alerts require monitoring and a saved deadline.
         </p>
       )}
       {active.map(row)}

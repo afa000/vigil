@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from reminders import LEAD, open_store, utc
 from live_inbox import Pilot, install
+from monitor import lifespan_for
 from vigil import Commitment, Context, Policy
 
 ROOT = Path(__file__).resolve().parent
@@ -268,8 +269,9 @@ def create_app(path, static=ROOT / "dashboard" / "dist", *, pilot=None):
                 if store.tasks():
                     raise ValueError("Use a separate database for the dashboard demo.")
                 seed(store)
-    app = FastAPI(openapi_url=None)
-    install(app, pilot or Pilot())
+    pilot = pilot or Pilot()
+    app = FastAPI(openapi_url=None, lifespan=lifespan_for(pilot))
+    install(app, pilot)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     token = secrets.token_urlsafe(32)
 

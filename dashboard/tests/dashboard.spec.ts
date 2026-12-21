@@ -15,6 +15,22 @@ test.beforeEach(async ({ page, request }) => {
   await expect(page.getByText('Good evening, Angel')).toBeVisible()
 })
 
+test('monitoring survives a reload and stops explicitly', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#inbox')
+  await page.reload()
+  await button(page, 'Monitor saved tasks').click()
+  await button(page, 'Focus 30 min').click()
+  await expect(button(page, 'End focus')).toBeVisible()
+  await page.goto('/#inbox')
+  await page.reload()
+  await expect(button(page, 'End focus')).toBeVisible()
+  await expect(page.getByText(/^Checked .* ready/)).toBeVisible({ timeout: 10000 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await button(page, 'Stop monitoring').click()
+  await expect(button(page, 'Monitor saved tasks')).toBeVisible()
+})
+
 test('temporary dashboard cannot start Google sign-in', async ({ page }) => {
   await button(page, 'Live inbox').click()
   await expect(button(page, 'Check setup')).toBeVisible()

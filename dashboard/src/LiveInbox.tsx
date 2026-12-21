@@ -12,6 +12,7 @@ import {
   Trash2,
   Unplug,
   CircleAlert,
+  Bell,
 } from 'lucide-react'
 import { Modal } from './ui'
 import Dusk from './Dusk'
@@ -31,6 +32,24 @@ type Proposal = {
   task?: boolean
 }
 type Session = {
+  monitor?: {
+    enabled: boolean
+    desktop: boolean
+    watch: boolean
+    windows: boolean
+    focus: number
+    last_mail: number
+    next_mail: number
+    checked: number
+    ready: number
+    held: number
+    polls: number
+    changes: number
+    sent: number
+    delivery: string
+    mail_note: string
+    error: string
+  }
   tasks?: Saved[]
   connected: boolean
   configured: boolean
@@ -94,6 +113,8 @@ export default function LiveInbox({ token }: { token: string }) {
   const [consent, setConsent] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const preview = session?.preview
+  const m = session?.monitor
+  const focused = !!m && m.focus * 1000 > Date.now()
   const comparison = preview?.comparison
   const [comparing, setComparing] = useState(false)
   const taskSummary = (method: string) => {
@@ -179,6 +200,32 @@ export default function LiveInbox({ token }: { token: string }) {
     void act('status')
   }, [])
   useEffect(() => {
+    if (!m?.enabled || busy) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/inbox', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Vigil': token },
+          body: JSON.stringify({ action: 'status' }),
+          signal: controller.signal,
+        })
+        if (!res.ok) throw new Error()
+        const next = await res.json()
+        if (!controller.signal.aborted) {
+          if (next.version !== session?.version) setSource(undefined)
+          setSession(next)
+        }
+      } catch {
+        if (!controller.signal.aborted) setError('Monitoring status unavailable. Refresh to check.')
+      }
+    }, 3000)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [session, m, busy, token])
+  useEffect(() => {
     if (!session?.connected) return
     const timeout = setTimeout(
       () => {
@@ -234,6 +281,97 @@ export default function LiveInbox({ token }: { token: string }) {
         </p>
       )}
       {!session && !error && <p>Checking connection…</p>}
+      {session && m && (
+        <section aria-label="Background monitoring" className="card inboxBox">
+          <div className="spread">
+            <h2>
+              <Bell />{' '}
+              {m.enabled ? (m.desktop ? 'Desktop alerts on' : 'Quiet monitoring') : 'Monitoring off'}
+            </h2>
+            <button
+              className="secondary"
+              disabled={busy || session.paused}
+              onClick={() => act(m.enabled ? 'monitor_stop' : 'monitor_start')}
+            >
+              {m.enabled ? 'Stop monitoring' : 'Monitor saved tasks'}
+            </button>
+          </div>
+          <p>
+            Check saved deadlines every 5 seconds while the local server runs, even with this tab closed.
+            Only active tasks due within an hour can trigger a generic Windows alert.
+          </p>
+          {m.enabled && (
+            <>
+              <div className="evidenceLinks">
+                {m.windows && (
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => act(m.desktop ? 'alerts_off' : 'alerts_on')}
+                  >
+                    {m.desktop ? 'Disable desktop alerts' : 'Enable desktop alerts'}
+                  </button>
+                )}
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => act(focused ? 'focus_off' : 'focus_on')}
+                >
+                  {focused ? 'End focus' : 'Focus 30 min'}
+                </button>
+              </div>
+              {focused && (
+                <p>
+                  All alerts held until {localTime(m.focus * 1000)}. Deadlines that pass during focus stay
+                  silent.
+                </p>
+              )}
+              <p>
+                {m.checked
+                  ? 'Checked ' + new Date(m.checked * 1000).toLocaleTimeString()
+                  : 'Waiting for first check'}{' '}
+                · {m.ready} ready · {m.held} held · {m.sent} submitted
+              </p>
+              {m.delivery && <small>{m.delivery}</small>}
+              {m.error && <p role="alert">{m.error}</p>}
+            </>
+          )}
+          {preview && !session.paused && (
+            <div className="modelChoice">
+              <div>
+                <strong>
+                  {m.watch ? 'Watching' : 'Last preview'} · {session.labels[preview.label]} · {preview.days}{' '}
+                  days · {comparison ? 'Rules + local model' : 'Rules'}
+                </strong>
+                <p>
+                  Check every 5 minutes. Changes refresh proposals for review. Saved tasks stay untouched.
+                </p>
+                {m.watch && (
+                  <>
+                    <p>{m.mail_note}</p>
+                    <small>
+                      Checks {m.polls} · Changes {m.changes}{' '}
+                      {m.last_mail > 0 && '· Last ' + new Date(m.last_mail * 1000).toLocaleTimeString()}{' '}
+                      {m.next_mail > 0 && '· Next ' + new Date(m.next_mail * 1000).toLocaleTimeString()}
+                    </small>
+                  </>
+                )}
+              </div>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => act(m.watch ? 'unwatch' : 'watch')}
+              >
+                {m.watch ? 'Stop watching' : 'Watch this selection'}
+              </button>
+            </div>
+          )}
+          <small>
+            Sign-in, pause, disconnect, session expiry or server shutdown stops monitoring. Clearing the
+            preview stops only the Gmail watch.
+          </small>
+        </section>
+      )}
       {session && (
         <SavedTasks
           tasks={session.tasks ?? []}
@@ -301,8 +439,8 @@ export default function LiveInbox({ token }: { token: string }) {
             </p>
             <h3>Nothing sent or changed</h3>
             <p>
-              Check messages uses rules only. Local model comparison is optional. No email writes,
-              background checks or notifications. The demo database stays separate.
+              Gmail stays read-only. Local comparison, monitoring and desktop alerts are optional. The demo
+              database stays separate.
             </p>
             <h3>Clear or disconnect</h3>
             <p>
@@ -333,8 +471,8 @@ export default function LiveInbox({ token }: { token: string }) {
               </button>
             </div>
             <p>
-              Checks run only when requested. Use a dedicated label, including any follow-up messages. Only
-              matching messages count, even in the same thread.
+              {m?.watch && 'Stop watching to scan again. '}Use a dedicated label, including any follow-up
+              messages. Only matching messages count, even in the same thread.
             </p>
             <div className="selection">
               <button className="secondary" disabled={busy || session.paused} onClick={() => act('labels')}>
@@ -370,7 +508,7 @@ export default function LiveInbox({ token }: { token: string }) {
               </label>
               <button
                 className="primary"
-                disabled={busy || !label || session.paused}
+                disabled={busy || !label || session.paused || m?.watch}
                 onClick={() => act('check')}
               >
                 <Eye />
@@ -387,7 +525,7 @@ export default function LiveInbox({ token }: { token: string }) {
               </div>
               <button
                 className="secondary"
-                disabled={busy || !label || session.paused}
+                disabled={busy || !label || session.paused || m?.watch}
                 onClick={() => act('compare')}
               >
                 {comparing ? 'Comparing…' : 'Compare locally'}
@@ -397,7 +535,7 @@ export default function LiveInbox({ token }: { token: string }) {
               <p>Create a custom label in Gmail and refresh labels.</p>
             )}
             <small>
-              <Timer /> Session ends by {localTime(session.expires * 1000)}. No alerts will be sent.
+              <Timer /> Session ends by {localTime(session.expires * 1000)}.
             </small>
           </section>
           <section className="card inboxBox">
