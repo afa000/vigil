@@ -9,6 +9,8 @@ Vigil is a personal assistant in development. Its first use case is tracking int
 Use Python 3.10+ with the standard library. No installation, account, network connection or API key is required.
 
 ```sh
+python model_benchmark.py
+python model_benchmark.py --inspect h16
 python worker.py demo
 python benchmark.py
 python replay.py
@@ -16,7 +18,47 @@ python vigil.py
 python -m unittest -v
 ```
 
-All commands work offline using fictional data. The replays use a simulated clock. An alert is a local decision printed to the terminal. Nothing connects to a real inbox, calls a model or sends notifications.
+The commands above use fictional data and saved predictions. No model installation is needed to replay the comparison. An alert is a local decision. Nothing connects to a real inbox or sends notifications.
+
+## Can a local model prevent a stale reminder?
+
+A recruiter asks for availability by 5:45 PM, then changes the deadline to 7 PM. At 5 PM the rules would interrupt the applicant. The model picked up the correction and the same policy chose the next briefing. Run `python model_benchmark.py --inspect h16` to see the two messages and the evidence behind each outcome.
+
+**Decision:** Keep the SQLite worker on rules. The model handles some indirect requests, but it improved the exact match count by only one thread and four responses needed manual review. Model output stays in a read-only experiment.
+
+| Measure on 20 fictional threads | Rules | Qwen 3.5 9B with validation |
+| --- | ---: | ---: |
+| Correct proposed tasks | 11/11 | 12/12 |
+| Tasks found | 11/16 | 12/16 |
+| Explicit deadlines resolved | 10/15 | 11/15 |
+| Entire thread correct | 14/20 | 15/20 |
+| All policy outcomes correct per thread | 14/20 | 15/20 |
+| Responses rejected by validation | — | 4/20 |
+| Median extraction time | 0.023 ms | 764 ms |
+| 95th percentile | 0.040 ms | 1,387 ms |
+
+The [comparison](model_benchmark.py) uses [20 new threads](fixtures/heldout-inbox.jsonl) held apart from the 12 development examples. The [answer key](fixtures/heldout-labels.jsonl) stays out of both extractors. The policy checks each thread once at 17:00 UTC−05:00 on February 9, 2027, outside focus with a one-hour lead. Policy matches compare the complete action-to-decision map against the same policy applied to labeled facts. This measures extraction effects at one instant. The examples were authored for this project and have now been inspected. Use fresh threads for future claims.
+
+### How to inspect a rejection
+
+Run `python model_benchmark.py --inspect h19`. The model proposed a transcript task based on “List a manager and a teammate.” The [adapter](model_inbox.py) asks for numbered lines, an action from a fixed list and a request or cancellation. Python checks line order and action keywords, restores the exact text and source, and uses the same date parser as the rules. These checks cannot prove that every interpretation is correct.
+
+One invalid proposal rejects the response for the whole thread. Rule candidates remain visible for review but earn no model credit and cannot trigger a model decision. Precision counts accepted proposals only. Rejections count against recall where tasks were missed and against thread and policy matches even on empty threads. In h17 the action was accepted but the shared parser missed the 24-hour timestamp, so the task went to review.
+
+### Optional live run
+
+With Ollama running locally and `qwen3.5:9b` installed, try one development thread or rerun the full comparison. The second command writes a new file and refuses to overwrite existing results.
+
+```sh
+python model_benchmark.py --thread t04
+python model_benchmark.py --live --save comparison.local.json
+```
+
+The adapter sends numbered fictional body lines to loopback port 11434. It has no tools, credentials or authority to update reminders. A failed single-thread request displays a review warning and rule candidates. A missing model stops a full live comparison.
+
+The [initial run](fixtures/model-run.json) and [audit run](fixtures/model-audit.json) agreed on all events, review flags and decisions. The table uses the audit run, which also recorded rejected proposals and their token counts. The first run left those token counts at zero. Both used the same prompt, schema, seed 42 and temperature 0. The [offline tests](test_model.py) check the saved proposals and replay the decisions.
+
+Measured on a Windows PC with a Core i7-12700K and Radeon RX 7800 XT, Python 3.14.6, Ollama 0.40.7 and model digest `56671c2ab938`. Times cover 20 sequential extractions per method, including local HTTP and validation for the model, excluding scoring and delivery. The model was already loaded. The 95th percentile is the 19th sorted observation. The audit run used 4,560 input and 598 output tokens with no metered API charges. Electricity and hardware costs were not measured.
 
 ## Durable reminders
 
@@ -101,6 +143,6 @@ The original demo supplies the latest version at each step. The inbox replay rec
 
 ## Next experiment
 
-Compare structured model extraction against the saved rules on independent fictional threads. Validate source quotes and keep reminder permissions in the policy.
+Build a local review panel for inspecting evidence, correcting deadlines and managing focus settings.
 
 Use fictional fixtures only in this repository. Keep real messages, account credentials and personal databases outside the checkout.

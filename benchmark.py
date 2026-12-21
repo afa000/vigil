@@ -75,7 +75,10 @@ def serialize(event):
 def evaluate(extractor=extract):
     threads = load("inbox.jsonl")
     predictions = {key: extractor(thread) for key, thread in threads.items()}
-    labels = load("labels.jsonl")
+    return score(threads, predictions, load("labels.jsonl"))
+
+
+def score(threads, predictions, labels):
     if labels.keys() != threads.keys():
         raise ValueError("Thread IDs and label IDs must agree")
     counts = Counter()
