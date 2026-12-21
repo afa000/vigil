@@ -4,7 +4,47 @@
 
 Vigil is a personal assistant in development. Its first use case is tracking internship deadlines during focus time. A recruiter moves an assessment, an interview slot expires soon, and a transcript request has no clear due time. Only one of those deserves an immediate interruption.
 
-## Run the prototype
+## Run the local dashboard
+
+The [React and TypeScript dashboard](dashboard/src/main.tsx) shows a fictional evening of internship reminders. Inspect a recruiter's exact wording, correct a deadline, preview focus mode and advance a simulated clock to see which alerts Vigil would log. The dashboard uses the same local Python rules, policy and SQLite store as the CLI.
+
+From the repository root, run the following in PowerShell. The dashboard was tested with Python 3.14, Node.js 24 and Chrome. Setup downloads packages. The running app uses local assets, including the font and icons.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements-dashboard.txt
+npm --prefix dashboard ci
+npm --prefix dashboard run build
+.\.venv\Scripts\python dashboard_api.py
+```
+
+Open [Vigil on this machine](http://127.0.0.1:8765). On macOS or Linux, use `.venv/bin/python` for the virtual environment. For later sessions, just start the server again. Rebuild after changing the frontend. Ctrl+C stops the server.
+
+### Try the evening demo
+
+1. Open **Submit transcript** in **Needs review**. Read the email, choose **Correct** and set January 14, 2027 at 9:10 PM EST. The new check is 8:10 PM. Reload to verify the change survived.
+2. Choose one hour and **Start focus**. Toggle urgent alerts in the preview. Strict focus would let the 7:45 PM interview deadline pass. Confirm strict focus, then inspect **Held in focus**.
+3. Advance **Demo clock** by 30 minutes. Open **Complete coding assessment**. The recruiter extended it from 8:45 to 10:30 PM. The next check moved to 9:30 PM. End focus and inspect **Activity** for the interview alert.
+4. Try snoozing a pending check, marking a reminder done or pausing Vigil. While paused, advancing the clock leaves imports and checks pending. Resume to catch up. **Settings → Reset demo** clears only this demo's reminders and history after confirmation.
+
+### Data and controls
+
+The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, origin and a per-process write token. It is a single-user demo for a trusted local machine. Keep it off public networks. Use only fictional inputs. The demo has no access to a mailbox, model or desktop notification service.
+
+The clock starts at 7 PM EST on January 14, 2027. Upcoming mail stays hidden until the clock reaches its receipt time. The focus preview covers known reminders only. Clock steps visit scheduled checks and incoming email in order. Focus changes and resume also run eligible checks. There is no wall-clock polling in this mode.
+
+SQLite stores the clock, revisions, scheduled checks, snoozes and history in `local-data/dashboard-demo.sqlite`. Use `--temporary` for a disposable session. Keep the demo database separate from live-clock CLI workers. Edits include the displayed revision and dashboard version. A stale tab refreshes on a conflict. Manual deadline corrections take priority over the simulated extension, with the newer email visible for review.
+
+### Verify the dashboard
+
+After building, run the Python suite and the browser tests with Chrome installed. Playwright starts an isolated server on port 18765 with a temporary database.
+
+```powershell
+.\.venv\Scripts\python -m unittest -q
+npm --prefix dashboard test
+```
+
+## Run the offline prototype
 
 Use Python 3.10+ with the standard library. No installation, account, network connection or API key is required.
 
@@ -21,7 +61,7 @@ python vigil.py
 python -m unittest -v
 ```
 
-The commands above use fictional data and saved predictions. No model installation is needed to replay the comparison. An alert is a local decision. Nothing connects to a real inbox or sends notifications.
+The commands above use fictional data and saved predictions. No model installation is needed to replay the comparison. An alert is a local decision. Nothing connects to a real inbox or sends notifications. The dashboard API tests skip when their optional dependencies are absent.
 
 ## Comparing seven local models on 134 emails
 
@@ -173,6 +213,6 @@ The original demo supplies the latest version at each step. The inbox replay rec
 
 ## Next experiment
 
-Build a local review panel for inspecting evidence, correcting deadlines and managing focus settings.
+Test a read-only, opt-in inbox import with a separate account and delivery disabled. Check what the user can inspect, revoke and remove before enabling any notifications.
 
 Use fictional fixtures only in this repository. Keep real messages, account credentials and personal databases outside the checkout.
