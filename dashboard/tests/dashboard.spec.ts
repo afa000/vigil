@@ -1,0 +1,96 @@
+import { test, expect, type Page } from '@playwright/test'
+
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', { name, exact: typeof name === 'string' })
+const dialog = (page: Page) => page.getByRole('dialog')
+
+test.beforeEach(async ({ page, request }) => {
+  const state = await (await request.get('/api/state')).json()
+  const reset = await request.post('/api/command', {
+    headers: { 'X-Vigil': state.token },
+    data: { action: 'reset', version: state.version },
+  })
+  expect(reset.ok()).toBeTruthy()
+  await page.goto('/')
+  await expect(page.getByText('Good evening, Angel')).toBeVisible()
+})
+
+test('correct a vague time, verify replacement check, reload and complete', async ({ page }) => {
+  await button(page, /^Submit transcript/).click()
+  await expect(dialog(page)).toContainText('transcript soon')
+  await button(page, 'Correct').click()
+  await page.getByLabel('Deadline (EST)').fill('2027-01-14T21:10')
+  await button(page, 'Save deadline').click()
+  await expect(dialog(page)).toContainText('8:10 PM EST')
+  await page.reload()
+  await button(page, /^Submit transcript/).click()
+  await expect(dialog(page)).toContainText('Revision 2')
+  await button(page, 'Done').click()
+  await expect(button(page, /^Submit transcript/)).toHaveCount(0)
+  await button(page, 'Reminders').click()
+  await button(page, 'Done').click()
+  await expect(button(page, /^Submit transcript/)).toBeVisible()
+})
+
+test('preview both settings, hold an alert, inspect extension and end focus', async ({ page }) => {
+  await button(page, 'Start focus').click()
+  await expect(dialog(page)).toContainText('1 deadline will pass')
+  const urgent = dialog(page).getByRole('switch')
+  await urgent.check()
+  await expect(dialog(page)).toContainText('Alert at 7:00 PM')
+  await urgent.uncheck()
+  await button(page, 'Confirm focus').click()
+  await button(page, /Held in focus/).click()
+  await expect(button(page, /^Confirm interview slot Meridian Labs/)).toBeVisible()
+  await button(page, /Demo clock/).click()
+  await dialog(page).getByRole('button', { name: '30 min' }).click()
+  await button(page, 'Overview').click()
+  await button(page, /^Complete coding assessment/).click()
+  await expect(dialog(page)).toContainText('10:30 PM EST')
+  await expect(dialog(page)).toContainText('8:45 PM EST')
+  await expect(dialog(page)).toContainText('9:30 PM EST')
+  await page.keyboard.press('Escape')
+  await button(page, 'End focus').click()
+  await expect(button(page, /^Confirm interview slot Meridian Labs/)).toContainText('Alert logged')
+})
+
+test('mobile navigation, manual reminder, search, pause and reset', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button(page, 'Add reminder').click()
+  await page.getByLabel('Reminder title').fill('Prepare recruiter questions')
+  await dialog(page).getByRole('button', { name: 'Add reminder' }).click()
+  await expect(button(page, /^Prepare recruiter/)).toBeVisible()
+  await button(page, 'Open navigation').click()
+  await button(page, 'Reminders').click()
+  await page.getByRole('searchbox').fill('questions')
+  await expect(page.locator('.task')).toHaveCount(1)
+  await button(page, 'Open navigation').click()
+  await button(page, 'Pause Vigil').click()
+  await dialog(page).getByRole('button', { name: 'Pause Vigil' }).click()
+  await button(page, 'Resume').click()
+  await expect(page.getByRole('status')).toContainText('Vigil resumed')
+  await button(page, /7:00 PM EST/).click()
+  await button(page, 'Reset demo').click()
+  await dialog(page).getByRole('button', { name: 'Reset demo' }).click()
+  await expect(button(page, /^Prepare recruiter/)).toHaveCount(0)
+})
+
+test('stale completion from a second tab cannot erase a snooze', async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto('/')
+  await button(other, /^Confirm interview slot Meridian Labs/).click()
+  await button(page, /^Confirm interview slot Meridian Labs/).click()
+  await button(page, 'Snooze').click()
+  await button(page, 'Save snooze').click()
+  await expect(dialog(page)).toContainText('7:15 PM EST')
+  await button(other, 'Done').click()
+  await expect(other.getByRole('alert')).toContainText('another tab')
+  await expect(button(other, /^Confirm interview slot Meridian Labs/)).toContainText('Snoozed')
+})
+
+test('overview fits desktop, tablet and phone widths', async ({ page }) => {
+  for (const width of [1536, 1280, 1120, 1024, 834, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})

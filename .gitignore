@@ -13,3 +13,7 @@ token*.json
 private/
 local-data/
 comparison.local.json
+node_modules/
+dashboard/dist/
+test-results/
+playwright-report/

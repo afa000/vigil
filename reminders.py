@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS checks (
     FOREIGN KEY (task, revision) REFERENCES revisions(task, revision)
 );
 CREATE INDEX IF NOT EXISTS by_time ON checks(run_at);
+CREATE TABLE IF NOT EXISTS snoozes (
+    task TEXT PRIMARY KEY REFERENCES checks(task) ON DELETE CASCADE,
+    wake_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS decisions (
     id INTEGER PRIMARY KEY,
     task TEXT NOT NULL,
@@ -78,9 +82,12 @@ class Reminders:
         self.db = db
 
     @contextmanager
-    def _write(self):
+    def transaction(self):
         # Reserve the writer before reading. A crash releases the lock and rolls
         # back the decision and check together. No network I/O inside this block.
+        if self.db.in_transaction:
+            yield
+            return
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             yield
@@ -110,7 +117,7 @@ class Reminders:
         # For tied timestamps, use the message ID as a stable secondary order.
         messages = sorted(unique.values(), key=lambda m: (received[m["id"]], m["id"]))
         events = extract({"messages": messages})
-        with self._write():
+        with self.transaction():
             for event in events:
                 task = f"{thread['id']}:{event.action}"
                 stamp = received[event.source]
@@ -127,29 +134,58 @@ class Reminders:
                 self._revise(task, revision, event.action, event.source, stamp,
                              utc(event.due) if event.due else None, status, now)
 
+    def _editable(self, task, revision):
+        row = self._latest(task)
+        if not row or row["revision"] != revision or row["status"] != "open":
+            raise ValueError("Missing, closed or stale task. Check the current revision.")
+        return row
+
+    def correct(self, task, revision, due, now):
+        with self.transaction():
+            row = self._editable(task, revision)
+            if due <= now or utc(due) == row["due"]:
+                raise ValueError("Choose a different deadline after the current time.")
+            self._revise(task, revision + 1, row["title"], row["source"], row["received"],
+                         utc(due), "open", now)
+
+    def add(self, task, title, due, now):
+        with self.transaction():
+            if not title.strip() or due <= now or self._latest(task):
+                raise ValueError("Enter a title and a future deadline.")
+            self._revise(task, 1, title.strip(), task, utc(now), utc(due), "open", now)
+
+    def snooze(self, task, revision, wake, now):
+        with self.transaction():
+            row = self._editable(task, revision)
+            check = self.db.execute("SELECT run_at FROM checks WHERE task=?", (task,)).fetchone()
+            if (not row["due"] or not check or
+                    not max(utc(now), check["run_at"]) < utc(wake) < row["due"]):
+                raise ValueError("Choose a time after the next check and before the deadline.")
+            self.db.execute("INSERT OR REPLACE INTO snoozes VALUES (?,?)", (task, utc(wake)))
+            self.db.execute("UPDATE checks SET run_at=? WHERE task=?", (utc(wake), task))
+
     def close_task(self, task, revision, *, completed=False):
-        """Manual closure is terminal for this thread/action identity."""
-        with self._write():
-            row = self._latest(task)
-            if not row or row["revision"] != revision or row["status"] != "open":
-                raise ValueError("Missing, closed or stale task. Check the current revision.")
+        with self.transaction():
+            row = self._editable(task, revision)
             status = "completed" if completed else "canceled"
             self._revise(task, revision + 1, row["title"], row["source"], row["received"],
                          row["due"], status, None)
 
     def focus(self, until, *, allow_urgent=False):
-        with self._write():
+        with self.transaction():
             self.db.execute("UPDATE settings SET focus_until = ?, allow_urgent = ?",
                             (utc(until) if until else None, allow_urgent))
             # Reconsider held checks when focus ends early or urgency is enabled.
             for row in self.pending():
                 if row["due"]:
                     start = datetime.fromisoformat(row["due"]) - LEAD
-                    self.db.execute("UPDATE checks SET run_at = ? WHERE task = ?",
+                    # A focus change may release a hold, but never shorten a snooze.
+                    self.db.execute("""UPDATE checks SET run_at = max(?, coalesce(
+                        (SELECT wake_at FROM snoozes WHERE task=checks.task), '')) WHERE task=?""",
                                     (utc(start), row["task"]))
 
     def pause(self, paused=True):
-        with self._write():
+        with self.transaction():
             self.db.execute("UPDATE settings SET paused = ?", (paused,))
 
     def pending(self):
@@ -174,7 +210,7 @@ class Reminders:
         """Commit all due local decisions before returning anything for display."""
         stamp = utc(now)
         results = []
-        with self._write():
+        with self.transaction():
             settings = self.settings()
             if settings["paused"]:
                 return []
