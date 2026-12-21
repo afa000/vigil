@@ -7,13 +7,15 @@ import math
 import platform
 import statistics
 from datetime import datetime
+from functools import partial
 from http.client import HTTPException
 from pathlib import Path
 from time import perf_counter_ns
 
 from benchmark import FIXTURES, answer_key, load, score, serialize
 from inbox import Event, extract
-from model_inbox import OPTIONS, SCHEMA, SYSTEM, Result, model_info, propose
+from model_inbox import (EXPLICIT_SYSTEM, LOCAL_MODELS, MODEL, OPTIONS, SCHEMA, SYSTEM,
+                         Result, evidence, model_info, propose, validate)
 from vigil import Commitment, Context, Policy
 
 SNAPSHOT = FIXTURES / "model-audit.json"
@@ -40,7 +42,7 @@ def decisions(thread_id, events):
     return results
 
 
-def capture(threads, info, model=propose):
+def capture(threads, info, model=propose, *, system=EXPLICIT_SYSTEM):
     rows = {}
     for key, thread in threads.items():
         if any(datetime.fromisoformat(m["received_at"]) > AT for m in thread["messages"]):
@@ -63,7 +65,7 @@ def capture(threads, info, model=propose):
         rows[key] = row
     return {
         **info, "python": platform.python_version(), "options": OPTIONS, "think": False,
-        "check_at": AT.isoformat(), "prompt_sha256": digest([SYSTEM, SCHEMA]),
+        "check_at": AT.isoformat(), "prompt_sha256": digest([system, SCHEMA]),
         "threads_sha256": digest(threads), "rows": rows,
     }
 
@@ -130,28 +132,77 @@ def report(run, threads, labels, inspect=None):
                   f" | review {row['model']['review']}")
 
 
+def saved_comparisons():
+    """Revalidate compact model proposals without contacting Ollama."""
+    records = json.loads((FIXTURES / "model-comparison.json").read_text(encoding="utf-8"))
+    for record in records:
+        dataset = record["dataset"]
+        threads = load(f"{dataset}-inbox.jsonl")
+        labels = load(f"{dataset}-labels.jsonl")
+        system = EXPLICIT_SYSTEM if record["prompt"] == "explicit" else SYSTEM
+        if (record["threads_sha256"] != digest(threads) or record["labels_sha256"] != digest(labels)
+                or record["prompt_sha256"] != digest([system, SCHEMA])
+                or record["options"] != OPTIONS or record["check_at"] != AT.isoformat()
+                or record["rows"].keys() != threads.keys()):
+            raise ValueError("Model comparison inputs changed")
+        rows = {}
+        for key, saved in record["rows"].items():
+            try:
+                events = validate(evidence(threads[key]), saved["proposal"])
+                review = None
+            except ValueError as exc:
+                events, review = [], str(exc)
+            if review != saved["review"]:
+                raise ValueError(f"Validation changed for {key}")
+            rows[key] = {"model": {"ms": saved["ms"], "review": review,
+                                   "events": [serialize(e) for e in events],
+                                   "policy": None if review else decisions(key, events)}}
+        counts = summarize({"rows": rows}, threads, labels, "model")
+        yield dataset, record["prompt"], record["model"], counts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true", help="Run the local model on the held-out set")
     mode.add_argument("--thread", help="Try one fictional development thread, e.g. t04")
     mode.add_argument("--inspect", help="Show one saved comparison with evidence, e.g. h16")
+    mode.add_argument("--compare", action="store_true", help="Replay model and prompt comparisons offline")
+    parser.add_argument("--model", choices=LOCAL_MODELS)
+    parser.add_argument("--prompt", choices=("original", "explicit"))
+    parser.add_argument("--dataset", choices=("heldout", "selection"), help="Fictional set for --live")
     parser.add_argument("--save", type=Path, help="Save a fresh --live run to a new file")
     args = parser.parse_args()
     if args.save and not args.live:
         parser.error("--save requires --live")
-    threads = load("heldout-inbox.jsonl")
+    if (args.model or args.prompt) and not (args.live or args.thread):
+        parser.error("--model and --prompt require --thread or --live")
+    if args.dataset and not args.live:
+        parser.error("--dataset requires --live")
+    dataset = args.dataset or "heldout"
+    model = args.model or MODEL
+    system = SYSTEM if args.prompt == "original" else EXPLICIT_SYSTEM
+    adapter = partial(propose, model=model, system=system)
+    threads = load(f"{dataset}-inbox.jsonl")
     try:
+        if args.compare:
+            for group, prompt, name, counts in saved_comparisons():
+                print(f"{group:10} {prompt:9} {name:16} "
+                      f"exact {counts['exact_threads']:2}/{counts['threads']}  "
+                      f"extra tasks {counts['predicted_tasks'] - counts['matched_tasks']}  "
+                      f"rejected {len(counts['review_required']):2}  "
+                      f"median {counts['median_ms']:6.0f} ms")
+            return
         if args.thread:
             example = load("inbox.jsonl").get(args.thread)
             if not example:
                 parser.error("Unknown development thread")
             try:
-                model_info()
+                model_info(model)
             except (OSError, HTTPException, ValueError, KeyError):
                 result = Result(extract(example), review="local model unavailable")
             else:
-                result = propose(example)
+                result = adapter(example)
             if result.review:
                 print(f"REVIEW REQUIRED ({result.review}). Rule candidates only.")
             for event in result.events:
@@ -160,9 +211,9 @@ def main():
                 print("No candidate events")
             return
         if args.live:
-            info = model_info()
-            run = capture(threads, info)
-            labels = load("heldout-labels.jsonl")
+            info = model_info(model)
+            run = capture(threads, info, adapter, system=system)
+            labels = load(f"{dataset}-labels.jsonl")
             run["labels_sha256"] = digest(labels)
             if args.save:
                 with args.save.open("x", encoding="utf-8") as f:
@@ -171,7 +222,8 @@ def main():
         else:
             run = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
             labels = load("heldout-labels.jsonl")
-        print(f"{run['model']} | {run['digest'][:12]} | {'live' if args.live else 'saved run'}")
+        prompt_name = "explicit" if run["prompt_sha256"] == digest([EXPLICIT_SYSTEM, SCHEMA]) else "original"
+        print(f"{run['model']} | {run['digest'][:12]} | {prompt_name} | {'live' if args.live else 'saved run'}")
         report(run, threads, labels, args.inspect)
     except (OSError, HTTPException, ValueError, KeyError) as exc:
         parser.exit(1, f"Comparison unavailable, review required: {exc}\n")
