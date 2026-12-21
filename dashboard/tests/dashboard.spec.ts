@@ -69,13 +69,13 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
       comparison: { model: 'gemma4:12b', seconds: 2, failed: 0 },
       items: [
         { ...review, method: 'rules', action: 'Check original message', task: false },
-        { ...review, method: 'model', action: 'Schedule interview', task: true },
+        { ...review, method: 'model', action: 'Schedule interview', task: true, estimate: checked },
       ],
     }
     await route.fulfill({
       json:
         action === 'source'
-          ? { received: checked, quote: 'Evidence row ' + index }
+          ? { received: checked, quote: 'Evidence row ' + index, timing: 'Invitation expires in two days' }
           : {
               configured: true,
               connected: true,
@@ -93,8 +93,10 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
   await button(page, 'Compare locally').click()
   await expect(page.getByText('Rules · 0 proposals')).toBeVisible()
   await expect(page.getByText('Gemma · 1 proposal')).toBeVisible()
+  await expect(page.getByText(/Estimated expiry ·/)).toBeVisible()
   await button(page, /Schedule interview/).click()
   await expect(dialog(page)).toContainText('Evidence row 1')
+  await expect(dialog(page)).toContainText('Invitation expires in two days')
   expect(calls.filter((x) => x !== 'status')).toEqual(['compare', 'source'])
 })
 

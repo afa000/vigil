@@ -10,6 +10,7 @@ from html.parser import HTMLParser
 import httpx
 
 from inbox import extract
+from live_deadlines import resolve_window
 from model_inbox import MODEL, model_info, propose
 from vigil import Commitment, Context, Policy
 
@@ -172,19 +173,32 @@ def scan(gmail, label, days, now, check, *, compare=False):
             items.append(dict(action="Check original message", source=source, due=None,
                               outcome="REVIEW", reason=reason))
         for action, event in latest.items():
+            message = next(m for m in messages if m["id"] == event.source)
+            due = event.due
+            timing = None
+            if not due and event.change != "cancel" and not incomplete:
+                timing = resolve_window(action, message, event.quote)
+                if timing and not timing.estimated:
+                    due = timing.end
             if event.change == "cancel":
                 outcome, reason = "CANCELED", "A later message withdrew the request."
             elif incomplete:
                 outcome, reason = "REVIEW", "Part of this conversation could not be read."
+            elif timing and timing.estimated:
+                outcome, reason = "REVIEW", "Invitation expiry estimated from receipt. Verify the start time."
             else:
-                task = Commitment(key + ":" + action, action, event.source, event.due)
+                task = Commitment(key + ":" + action, action, event.source, due)
                 decision, reason = Policy.evaluate(task, Context(now), already_alerted=False)
                 outcome = decision.name
             items.append(dict(action=action.capitalize(), source=event.source,
                               line=next(i for m in messages if m["id"] == event.source
                                         for i, line in enumerate(m["body"].splitlines()) if line == event.quote),
-                              due=event.due.isoformat() if event.due else None,
+                              due=due.isoformat() if due else None,
                               outcome=outcome, reason=reason))
+            if timing:
+                items[-1]["timingSpan"] = [timing.start, timing.stop]
+                if timing.estimated:
+                    items[-1]["estimate"] = timing.end.isoformat()
         if compare:
             for item in items[start:]:
                 item.update(method=method, thread=number, failed=failed, task="line" in item)
