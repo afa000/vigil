@@ -60,7 +60,7 @@ class InboxTests(unittest.TestCase):
                        for key, scenario in self.scenarios.items()
                        for s in replay(self.threads[key], scenario)
                        if s["actual"] != s["expected"]]
-        self.assertEqual(differences, [("t04", "ALERT", "ABSENT"), ("t10", "ALERT", "REVIEW")])
+        self.assertEqual(differences, [("t04", "ALERT", "ABSENT")])
 
 
 class BenchmarkTests(unittest.TestCase):

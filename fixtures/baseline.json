@@ -4,11 +4,11 @@
     "predicted_tasks": 9,
     "matched_tasks": 9,
     "explicit_times": 9,
-    "correct_times": 7,
+    "correct_times": 8,
     "unsupported_times": 0,
-    "exact_events": 10,
+    "exact_events": 11,
     "expected_events": 12,
-    "exact_threads": 10,
+    "exact_threads": 11,
     "threads": 12
   },
   "cases": [
@@ -232,7 +232,7 @@
     },
     {
       "id": "t10",
-      "exact": false,
+      "exact": true,
       "comparisons": [
         {
           "expected": {
@@ -266,13 +266,11 @@
             "source": "m10a",
             "action": "upload portfolio",
             "change": "open",
-            "due": null,
+            "due": "2027-01-15T02:15:00+00:00",
             "quote": "Upload your portfolio by 2027-01-15 02:15 UTC.",
             "owner": "recipient"
           },
-          "errors": [
-            "missing time"
-          ]
+          "errors": []
         }
       ]
     },

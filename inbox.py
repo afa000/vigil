@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from vigil import Commitment
 
@@ -29,38 +29,70 @@ REQUESTS = {
 MONTHS = "January February March April May June July August September October November December".split()
 OFFSETS = {"EST": -5, "PST": -8, "UTC": 0}
 DATE = re.compile(
-    r"\b(?:by|due)\s+([A-Za-z]+) (\d{1,2}), (\d{4}) at "
-    r"(\d{1,2})(?::(\d{2}))? (AM|PM) (EST|PST|UTC)\b", re.I
+    r"\b(?:by|due)\s+"
+    r"(?:(?P<month>[a-z]+)\s+(?P<day>\d{1,2}),\s+(?P<year>\d{4})\s+at"
+    r"|(?P<numeric>\d{4}-\d{2}-\d{2})(?:\s+at)?"
+    r"|(?P<relative>today|tomorrow)\s+at)\s+"
+    r"(?:(?P<h12>\d{1,2})(?::(?P<m12>\d{2}))?\s+(?P<period>AM|PM)"
+    r"|(?P<h24>\d{2}):(?P<m24>\d{2}))\s+"
+    r"(?P<zone>EST|PST|UTC)\b(?!\s*[+/\-])", re.I | re.ASCII
+)
+# A second time or an alternative date can be ambiguous even without another "by".
+OTHER_TIME = re.compile(
+    r"\b(?:today|tomorrow|EST|PST|UTC|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|\d{1,2}\s*(?:AM|PM))\b"
+    r"|\bor\s+(?:by\s+)?(?:\d|[a-z]+\s+\d|[a-z]+day\b|next\b|noon\b|midnight\b)",
+    re.I | re.ASCII
 )
 
 
-def deadline(line: str) -> datetime | None:
-    """Only accept one explicit date with a recognized fixed zone on this line."""
-    matches = DATE.findall(line)
-    if len(matches) != 1:
+def deadline(line: str, received_at: datetime | None = None) -> datetime | None:
+    """Resolve one zoned deadline. Relative days belong to the source email."""
+    match = DATE.search(line)
+    if not match or OTHER_TIME.search(line, 0, match.start()) or OTHER_TIME.search(line, match.end()):
         return None
-    month, day, year, hour, minute, period, zone = matches[0]
-    if not 1 <= int(hour) <= 12:
-        return None
-    hour24 = int(hour) % 12 + (12 if period.upper() == "PM" else 0)
+    zone = timezone(timedelta(hours=OFFSETS[match["zone"].upper()]))
     try:
-        dt = datetime(int(year), MONTHS.index(month.title()) + 1, int(day),
-                      hour24, int(minute or 0), tzinfo=timezone(timedelta(hours=OFFSETS[zone.upper()])))
-    except ValueError:
+        if match["relative"]:
+            if received_at is None or received_at.utcoffset() is None:
+                return None
+            day = received_at.astimezone(zone).date()
+            if match["relative"].lower() == "tomorrow":
+                day += timedelta(days=1)
+        elif match["numeric"]:
+            day = date.fromisoformat(match["numeric"])
+        else:
+            month = MONTHS.index(match["month"].title()) + 1
+            day = date(int(match["year"]), month, int(match["day"]))
+
+        if match["period"]:
+            hour = int(match["h12"])
+            if not 1 <= hour <= 12:
+                return None
+            hour = hour % 12 + (12 if match["period"].upper() == "PM" else 0)
+            minute = int(match["m12"] or 0)
+        else:
+            hour, minute = int(match["h24"]), int(match["m24"])
+        return datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         return None
-    return dt.astimezone(timezone.utc)
+
+
+def unique_messages(thread):
+    """Keep the earliest receipt of each message, including on redelivery."""
+    seen = set()
+    stamped = ((m, datetime.fromisoformat(m["received_at"])) for m in thread["messages"])
+    for message, received_at in sorted(stamped, key=lambda entry: entry[1]):
+        if message["id"] not in seen:
+            seen.add(message["id"])
+            yield message, received_at
 
 
 def extract(thread: dict) -> list[Event]:
     """Rebuild events from a complete thread. Never accept labels or control commands."""
     events = []
-    seen = set()
     active = set()
-    for message in sorted(thread["messages"], key=lambda m: datetime.fromisoformat(m["received_at"])):
+    for message, received_at in unique_messages(thread):
         source = message["id"]
-        if source in seen:
-            continue
-        seen.add(source)
         for raw in message["body"].splitlines():
             line = raw.strip()
             if re.match(r"your interview is cancel(?:l)?ed\b", line, re.I):
@@ -76,7 +108,7 @@ def extract(thread: dict) -> list[Event]:
             if action is None:
                 continue
             change = "update" if action in active else "open"
-            events.append(Event(source, action, change, deadline(line), line))
+            events.append(Event(source, action, change, deadline(line, received_at), line))
             active.add(action)
     return events
 

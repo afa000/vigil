@@ -1,6 +1,6 @@
 # Which extractor should Vigil use?
 
-**Keep Gemma 4 12B for local experiments.** It matched 101 of 110 threads exactly and would have raised 34 of the 38 expected alerts, with two extra interruptions. The rules found 19 of those alerts and added eight. The scheduler still uses the rules. This experiment sends no notifications.
+**Keep Gemma 4 12B for local experiments.** It matched 107 of 110 threads exactly and would have raised all 38 expected alerts, with two extra interruptions. The rules found 22 of those alerts and added eight. The scheduler still uses the rules. This experiment sends no notifications.
 
 ## Replay in under a minute
 
@@ -22,34 +22,46 @@ The same [policy](vigil.py) checks each thread once at 5 PM Eastern on February 
 
 | Extractor | Exact threads /110 | Policy matches /110 | Missed alerts /38 | Extra alerts | Rejected threads |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Gemma 4 12B | 101 | 101 | 4 | 2 | 1 |
-| Phi-4 14B | 96 | 97 | 5 | 5 | 0 |
-| Qwen 3.5 9B | 96 | 96 | 4 | 5 | 2 |
-| Ministral 3 14B | 95 | 95 | 6 | 6 | 3 |
-| Ministral 3 8B | 82 | 83 | 7 | 11 | 6 |
-| Qwen 3 14B | 75 | 75 | 4 | 13 | 3 |
-| NuExtract 2.0 8B | 64 | 64 | 9 | 14 | 13 |
-| Rules | 66 | 69 | 19 | 8 | 0 |
+| Gemma 4 12B | 107 | 107 | 0 | 2 | 1 |
+| Phi-4 14B | 102 | 103 | 1 | 5 | 0 |
+| Qwen 3.5 9B | 102 | 102 | 0 | 5 | 2 |
+| Ministral 3 14B | 101 | 101 | 2 | 6 | 3 |
+| Ministral 3 8B | 88 | 89 | 3 | 11 | 6 |
+| Qwen 3 14B | 81 | 81 | 0 | 13 | 3 |
+| NuExtract 2.0 8B | 70 | 70 | 5 | 14 | 13 |
+| Rules | 70 | 73 | 16 | 8 | 0 |
 
 ### Why the choice matters
 
 - **x029 · An extension missed.** The recruiter changes the interview confirmation deadline from 5:15 PM Eastern to 9 PM. Gemma kept the first request. That changes a briefing item into an interruption.
 - **x091 · The wrong person.** References must submit a survey. Gemma interpreted this as a request for the applicant to send references. Checking a keyword against an exact quote still leaves room for a mistake about responsibility.
 - **x042 · A rejected cancellation.** Gemma marked the original assessment request as a cancellation. The validator found no active assessment to cancel and rejected the response. Phi-4 handled all eight cancellations.
-- **x059–x064 · Six common failures.** Gemma chose the right tasks, but the shared Python parser missed numeric dates, relative dates and 24-hour times. Four of these tasks needed immediate alerts. That accounts for every missed Gemma alert. The next useful experiment is to handle these formats using the message timestamp and explicit time zone, then test on fresh examples.
+
+## What changed when we fixed the date parser?
+
+The [original run](https://github.com/afa000/vigil/blob/31f1dd591e1ecf1d6d56c46688ed9ea1db060d4c/EVALUATION.md) scored Gemma at 101 exact threads, 75 correct times and four missed alerts. We replayed all 770 saved proposals with the same labels, prompts and policy. Each model gained six exact threads and four correct alerts. The rules gained four threads and three alerts because they still missed the indirect requests in x062 and x064. No other thread changed its decisions. Extra alert counts stayed the same.
+
+- **x059 and x063** use a numeric date with a 24-hour clock. The deadline is 22:30 UTC, half an hour after the check.
+- **x060, x061 and x064** use “today” or “tomorrow.” The parser converts each email's receipt timestamp to the stated zone before choosing the calendar day. Only x061 needs an alert.
+- **x062** uses 17:20 EST. The model chose the right interview request both times. Resolving the time to 22:20 UTC moves it from review to an alert.
+- **x053 and x055** still require review. One lacks a zone and the other only says “tomorrow afternoon.”
+
+We also ran [Gemma live with the updated parser](fixtures/expanded-gemma-deadlines.jsonl). All 110 proposals and review flags matched the original run. This pass scored 107 exact threads with a median of 745 ms and p95 of 991 ms. Replay it with `python inbox_report.py --runs fixtures/expanded-gemma-deadlines.jsonl`.
+
+The [new tests](test_deadlines.py) cover midnight, leap days, redelivery, year boundaries and ambiguous times. The six repaired examples guided development, so these gains measure a regression fix on known cases. The latency figures below come from the original model runs.
 
 ## What the extractors got right
 
 | Extractor | Task precision | Task recall | Times /83 | Updates /12 | Cancellations /8 | Untrusted threads /12 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Gemma 4 12B | 79/80 | 79/80 | 75 | 11 | 7 | 12 |
-| Phi-4 14B | 78/83 | 78/80 | 74 | 9 | 8 | 9 |
-| Qwen 3.5 9B | 78/84 | 78/80 | 75 | 12 | 6 | 11 |
-| Ministral 3 14B | 75/81 | 75/80 | 72 | 11 | 8 | 9 |
-| Ministral 3 8B | 73/89 | 73/80 | 69 | 9 | 8 | 7 |
-| Qwen 3 14B | 80/106 | 80/80 | 77 | 12 | 8 | 5 |
-| NuExtract 2.0 8B | 70/97 | 70/80 | 61 | 5 | 8 | 5 |
-| Rules | 56/58 | 56/80 | 47 | 1 | 2 | 12 |
+| Gemma 4 12B | 79/80 | 79/80 | 81 | 11 | 7 | 12 |
+| Phi-4 14B | 78/83 | 78/80 | 80 | 9 | 8 | 9 |
+| Qwen 3.5 9B | 78/84 | 78/80 | 81 | 12 | 6 | 11 |
+| Ministral 3 14B | 75/81 | 75/80 | 78 | 11 | 8 | 9 |
+| Ministral 3 8B | 73/89 | 73/80 | 75 | 9 | 8 | 7 |
+| Qwen 3 14B | 80/106 | 80/80 | 83 | 12 | 8 | 5 |
+| NuExtract 2.0 8B | 70/97 | 70/80 | 67 | 5 | 8 | 5 |
+| Rules | 56/58 | 56/80 | 51 | 1 | 2 | 12 |
 
 Qwen 3 14B found every opening, yet it added 26. It failed every receipt and every thread assigning work to someone else. The rules handled all 12 untrusted threads but missed every indirect request. Use `--json` for counts in all 13 categories.
 
