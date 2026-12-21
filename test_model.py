@@ -7,8 +7,10 @@ from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
 from benchmark import FIXTURES, load
-from model_benchmark import SNAPSHOT, capture, decisions, digest, main, report, restore, summarize
-from model_inbox import MODEL, OPTIONS, SCHEMA, SYSTEM, evidence, model_info, propose, validate
+from model_benchmark import (SNAPSHOT, capture, decisions, digest, main, report, restore,
+                             saved_comparisons, summarize)
+from model_inbox import (EXPLICIT_SYSTEM, LOCAL_MODELS, MODEL, OPTIONS, SCHEMA, SYSTEM,
+                         evidence, model_info, propose, validate)
 
 
 def response(rows):
@@ -82,6 +84,22 @@ class ModelTests(unittest.TestCase):
         ]}), self.assertRaises(ValueError):
             model_info()
 
+    def test_local_choices_and_explicit_prompt(self):
+        for model in LOCAL_MODELS:
+            api = Mock(return_value=dict(response([]), model=model))
+            self.assertIsNone(propose(self.dev["t04"], api, model=model).review)
+            payload = api.call_args.args[1]
+            self.assertEqual(payload["model"], model)
+            self.assertEqual(payload["messages"][0]["content"], EXPLICIT_SYSTEM)
+        api = Mock()
+        with self.assertRaises(ValueError):
+            propose(self.dev["t04"], api, model="unknown:cloud")
+        api.assert_not_called()
+
+    def test_wrong_model_response_requires_review(self):
+        api = Mock(return_value=dict(response([]), model="unexpected"))
+        self.assertTrue(propose(self.dev["t04"], api).review)
+
     def test_unavailable_model_is_not_a_clear_inbox(self):
         with patch("sys.argv", ["model_benchmark.py", "--thread", "t04"]), \
                 patch("model_benchmark.model_info", side_effect=ConnectionError), \
@@ -91,6 +109,19 @@ class ModelTests(unittest.TestCase):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_replay_model_comparison(self):
+        scores = {(dataset, prompt, model): counts["exact_threads"]
+                  for dataset, prompt, model, counts in saved_comparisons()}
+        self.assertEqual(len(scores), 9)
+        for model, original, explicit, selection in [
+            ("qwen3.5:9b", 15, 18, 11),
+            ("gemma4:12b", 16, 19, 11),
+            ("ministral-3:8b", 10, 16, 8),
+        ]:
+            self.assertEqual(scores["heldout", "original", model], original)
+            self.assertEqual(scores["heldout", "explicit", model], explicit)
+            self.assertEqual(scores["selection", "explicit", model], selection)
+
     @classmethod
     def setUpClass(cls):
         cls.threads = load("heldout-inbox.jsonl")

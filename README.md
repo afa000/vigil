@@ -9,6 +9,7 @@ Vigil is a personal assistant in development. Its first use case is tracking int
 Use Python 3.10+ with the standard library. No installation, account, network connection or API key is required.
 
 ```sh
+python model_benchmark.py --compare
 python model_benchmark.py
 python model_benchmark.py --inspect h16
 python worker.py demo
@@ -20,11 +21,25 @@ python -m unittest -v
 
 The commands above use fictional data and saved predictions. No model installation is needed to replay the comparison. An alert is a local decision. Nothing connects to a real inbox or sends notifications.
 
-## Can a local model prevent a stale reminder?
+## Choosing the local model
+
+**Gemma 4 12B is the default for live experiments.** Each model received the same numbered evidence lines and response schema. A second prompt added the six allowed action names to the instructions. The scheduler still uses rules. No model writes to SQLite.
+
+| Model | Original prompt, 20 threads | Explicit actions, same 20 | Explicit actions, 12 fresh threads | Extra tasks on fresh set | Median on fresh set |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gemma 4 12B | 16/20 | 19/20 | 11/12 | 0 | 737 ms |
+| Qwen 3.5 9B | 15/20 | 18/20 | 11/12 | 0 | 723 ms |
+| Ministral 3 8B | 10/20 | 16/20 | 8/12 | 2 | 438 ms |
+
+Each fraction counts exact threads, including evidence, changes and deadlines. Gemma handled one more of the original examples than Qwen and matched its score on the [fresh set](fixtures/selection-inbox.jsonl). Both flagged v08 for review when the recruiter withdrew a request with no earlier matching task in the thread. Ministral was faster but proposed work in response to an embedded instruction and a sender's own promise.
+
+Run `python model_benchmark.py --compare` to revalidate [saved proposals](fixtures/model-comparison.json) against both sets offline. The initial 20-thread runs had different memory conditions. Use only the 12-thread column for timing comparisons. Those runs used one warm model at a time, with the same hardware and settings described below. A second pass on those 12 cases produced the same proposals. These small synthetic sets informed model selection and should not be reused to claim independent generalization.
+
+## Original Qwen experiment
 
 A recruiter asks for availability by 5:45 PM, then changes the deadline to 7 PM. At 5 PM the rules would interrupt the applicant. The model picked up the correction and the same policy chose the next briefing. Run `python model_benchmark.py --inspect h16` to see the two messages and the evidence behind each outcome.
 
-**Decision:** Keep the SQLite worker on rules. The model handles some indirect requests, but it improved the exact match count by only one thread and four responses needed manual review. Model output stays in a read-only experiment.
+The original saved run remains available with `python model_benchmark.py`. Its prompt relied on the output schema alone to list valid actions.
 
 | Measure on 20 fictional threads | Rules | Qwen 3.5 9B with validation |
 | --- | ---: | ---: |
@@ -47,14 +62,15 @@ One invalid proposal rejects the response for the whole thread. Rule candidates 
 
 ### Optional live run
 
-With Ollama running locally and `qwen3.5:9b` installed, try one development thread or rerun the full comparison. The second command writes a new file and refuses to overwrite existing results.
+With Ollama running locally and `gemma4:12b` installed, try one development thread or run the fresh set. The second command writes a new file and refuses to overwrite existing results. The last command uses the original Qwen configuration if installed.
 
 ```sh
 python model_benchmark.py --thread t04
-python model_benchmark.py --live --save comparison.local.json
+python model_benchmark.py --live --dataset selection --save comparison.local.json
+python model_benchmark.py --live --model qwen3.5:9b --prompt original
 ```
 
-The adapter sends numbered fictional body lines to loopback port 11434. It has no tools, credentials or authority to update reminders. A failed single-thread request displays a review warning and rule candidates. A missing model stops a full live comparison.
+Use `--model` with `gemma4:12b`, `qwen3.5:9b` or `ministral-3:8b`. The default prompt is `explicit`. Without `--dataset selection`, a live comparison uses the original 20 threads. The adapter sends numbered fictional body lines to loopback port 11434. It has no tools, credentials or authority to update reminders. A failed single-thread request displays a review warning and rule candidates. A missing model stops a full live comparison.
 
 The [initial run](fixtures/model-run.json) and [audit run](fixtures/model-audit.json) agreed on all events, review flags and decisions. The table uses the audit run, which also recorded rejected proposals and their token counts. The first run left those token counts at zero. Both used the same prompt, schema, seed 42 and temperature 0. The [offline tests](test_model.py) check the saved proposals and replay the decisions.
 
