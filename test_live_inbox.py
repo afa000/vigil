@@ -16,6 +16,7 @@ import httpx
 from dashboard_api import create_app
 from gmail_reader import Gmail, InboxError, body
 from live_inbox import Pilot, SCOPE
+from model_inbox import Result, propose
 
 
 def part(text, mime="text/plain"):
@@ -127,6 +128,51 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.post("check", label="L")).status_code, 400)
         self.assertEqual(self.calls, ["labels"])
         self.assertIsNone(self.pilot.preview)
+
+    async def test_compare_same_snapshot_no_double_count_on_failure(self):
+        await self.login()
+        await self.post("labels")
+        with patch("gmail_reader.model_info") as info, patch("gmail_reader.propose") as model:
+            rules = (await self.post("check", label="L")).json()["preview"]
+            model.assert_not_called()
+            info.assert_not_called()
+            self.calls.clear()
+            model.return_value = Result([], review="sensitive error")
+            result = await self.post("compare", label="L")
+            self.assertNotIn("sensitive error", result.text)
+            self.assertEqual(self.calls, ["messages", "a"])
+            preview = result.json()["preview"]
+            self.assertEqual(preview["comparison"]["failed"], 1)
+            rule, failed = preview["items"]
+            self.assertEqual(rule["action"], rules["items"][0]["action"])
+            self.assertFalse(failed["task"])
+            self.assertTrue(failed["failed"])
+            self.assertEqual(rule["thread"], failed["thread"])
+
+    async def test_comparison_cap_before_body_reads(self):
+        await self.login()
+        await self.post("labels")
+        with patch.object(Gmail, "ids", return_value=list("abcdef")), patch("gmail_reader.model_info") as info:
+            self.assertEqual((await self.post("compare", label="L")).status_code, 400)
+            info.assert_not_called()
+            self.assertEqual(self.calls, ["labels"])
+
+    def test_live_evidence_and_local_aliases(self):
+        thread = dict(messages=[dict(id="private-id", received_at="2026-01-01T12:00:00+00:00",
+                                     body="Book an interview at https://example.org/secret or a@b.com")])
+
+        def api(path, payload):
+            self.assertEqual(path, "chat")
+            for hidden in ("private-id", "example.org", "a@b.com", "2026-01-01"):
+                self.assertNotIn(hidden, json.dumps(payload))
+            event = dict(line=1, action="schedule interview", kind="request")
+            return dict(model=payload["model"], done_reason="stop", prompt_eval_count=100,
+                        eval_count=12, message=dict(content=json.dumps(dict(events=[event]))))
+
+        result = propose(thread, api, live=True)
+        self.assertIsNone(result.review)
+        self.assertEqual(result.events[0].source, "private-id")
+        self.assertIsNone(result.events[0].due)
 
     def test_message_limit(self):
         gmail = Gmail("fake", httpx.MockTransport(lambda _: httpx.Response(

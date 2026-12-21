@@ -53,6 +53,51 @@ test('Gmail preview waits for a label and allows pausing', async ({ page }) => {
   expect(calls.filter((x) => x !== 'status')).toEqual(['labels', 'check', 'pause'])
 })
 
+test('local comparison pairs results and opens the model evidence', async ({ page }) => {
+  const calls: string[] = []
+  await page.route('**/api/inbox', async (route) => {
+    const { action, label, index } = route.request().postDataJSON()
+    calls.push(action)
+    const checked = new Date().toISOString()
+    const review = { thread: 1, outcome: 'REVIEW', reason: 'Verify', due: null }
+    const preview = {
+      label,
+      days: 7,
+      checked,
+      count: 1,
+      threads: 1,
+      comparison: { model: 'gemma4:12b', seconds: 2, failed: 0 },
+      items: [
+        { ...review, method: 'rules', action: 'Check original message', task: false },
+        { ...review, method: 'model', action: 'Schedule interview', task: true },
+      ],
+    }
+    await route.fulfill({
+      json:
+        action === 'source'
+          ? { received: checked, quote: 'Evidence row ' + index }
+          : {
+              configured: true,
+              connected: true,
+              expires: Date.now() / 1000 + 600,
+              version: calls.length,
+              labels: { L: 'Recruiting' },
+              paused: false,
+              preview: action === 'compare' ? preview : null,
+            },
+    })
+  })
+  await button(page, 'Live inbox').click()
+  await expect(button(page, 'Compare locally')).toBeDisabled()
+  await page.getByLabel('Gmail label').selectOption('L')
+  await button(page, 'Compare locally').click()
+  await expect(page.getByText('Rules · 0 proposals')).toBeVisible()
+  await expect(page.getByText('Gemma · 1 proposal')).toBeVisible()
+  await button(page, /Schedule interview/).click()
+  await expect(dialog(page)).toContainText('Evidence row 1')
+  expect(calls.filter((x) => x !== 'status')).toEqual(['compare', 'source'])
+})
+
 test('correct a vague time, verify replacement check, reload and complete', async ({ page }) => {
   await button(page, /^Submit transcript/).click()
   await expect(dialog(page)).toContainText('transcript soon')
