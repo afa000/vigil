@@ -67,6 +67,15 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
       count: 1,
       threads: 1,
       comparison: { model: 'gemma4:12b', seconds: 2, failed: 0 },
+      groups: [
+        {
+          action: 'Schedule interview',
+          method: 'model',
+          state: 'Likely booked',
+          indices: [1],
+          evidence: { line: 0 },
+        },
+      ],
       items: [
         { ...review, method: 'rules', action: 'Check original message', task: false },
         { ...review, method: 'model', action: 'Schedule interview', task: true, estimate: checked },
@@ -74,17 +83,23 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
     }
     await route.fulfill({
       json:
-        action === 'source'
-          ? { received: checked, quote: 'Evidence row ' + index, timing: 'Invitation expires in two days' }
-          : {
-              configured: true,
-              connected: true,
-              expires: Date.now() / 1000 + 600,
-              version: calls.length,
-              labels: { L: 'Recruiting' },
-              paused: false,
-              preview: action === 'compare' ? preview : null,
-            },
+        action === 'receipt'
+          ? { received: checked, quote: 'Interview details at 2:30 PM' }
+          : action === 'source'
+            ? {
+                received: checked,
+                quote: 'Evidence row ' + index,
+                timing: 'Invitation expires in two days',
+              }
+            : {
+                configured: true,
+                connected: true,
+                expires: Date.now() / 1000 + 600,
+                version: calls.length,
+                labels: { L: 'Recruiting' },
+                paused: false,
+                preview: action === 'compare' ? preview : null,
+              },
     })
   })
   await button(page, 'Live inbox').click()
@@ -93,11 +108,16 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
   await button(page, 'Compare locally').click()
   await expect(page.getByText('Rules · 0 proposals')).toBeVisible()
   await expect(page.getByText('Gemma · 1 proposal')).toBeVisible()
+  await expect(page.getByText('Gemma · 1 group · 0 completed')).toBeVisible()
+  await expect(page.getByText('Likely booked')).toBeVisible()
+  await button(page, 'Later evidence').click()
+  await expect(dialog(page)).toContainText('Interview details at 2:30 PM')
+  await button(page, 'Close').click()
   await expect(page.getByText(/Estimated expiry ·/)).toBeVisible()
   await button(page, /Schedule interview/).click()
   await expect(dialog(page)).toContainText('Evidence row 1')
   await expect(dialog(page)).toContainText('Invitation expires in two days')
-  expect(calls.filter((x) => x !== 'status')).toEqual(['compare', 'source'])
+  expect(calls.filter((x) => x !== 'status')).toEqual(['compare', 'receipt', 'source'])
 })
 
 test('correct a vague time, verify replacement check, reload and complete', async ({ page }) => {

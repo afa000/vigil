@@ -1,6 +1,35 @@
 .live .banner {
   margin: 0;
 }
+.reconciled > div {
+  margin: 15px 0;
+  padding: 16px 20px 5px;
+  background: #f6f8fc;
+  border-radius: 13px;
+}
+.reconciled > div > strong {
+  color: #5143a0;
+  display: block;
+  font-size: 14px;
+  padding-bottom: 12px;
+}
+.reconcileRow,
+.evidenceLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.reconcileRow {
+  justify-content: space-between;
+  border-top: 1px solid #e0e5ef;
+  padding: 14px 0;
+}
+.reconcileRow small {
+  display: block;
+  color: #535e76;
+  margin-top: 5px;
+}
 .modelChoice,
 .compareStats {
   display: flex;

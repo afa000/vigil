@@ -47,7 +47,7 @@ def revoke(token):
 
 class LiveCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["status", "connect", "labels", "check", "compare", "source", "pause", "resume", "clear", "disconnect"]
+    action: Literal["status", "connect", "labels", "check", "compare", "source", "receipt", "pause", "resume", "clear", "disconnect"]
     label: str = Field(default="", max_length=160)
     days: Literal[1, 7, 30] = 7
     index: int = Field(default=0, ge=0)
@@ -143,10 +143,15 @@ class Pilot:
             scanning = cmd.action in ("check", "compare")
             if scanning and cmd.label not in self.labels:
                 raise InboxError("Select a custom Gmail label first.")
-            if cmd.action == "source":
-                if not self.preview or cmd.index >= len(self.preview["items"]):
+            if cmd.action in ("source", "receipt"):
+                rows = self.preview["groups" if cmd.action == "receipt" else "items"] if self.preview else []
+                if cmd.index >= len(rows):
                     raise InboxError("Check Gmail again to refresh this item.")
-                item = self.preview["items"][cmd.index]
+                item = rows[cmd.index]
+                if cmd.action == "receipt":
+                    if "evidence" not in item:
+                        raise InboxError("No later evidence for this task.")
+                    item = item["evidence"]
                 label = self.preview["label"]
 
         # Never hold the lock during mail requests. Pausing, clearing or disconnecting
@@ -174,7 +179,7 @@ class Pilot:
             gmail.client.close()
         with self.lock:
             check()
-            if cmd.action == "source":
+            if cmd.action in ("source", "receipt"):
                 timing = ""
                 if "timingSpan" in item:
                     start, stop = item["timingSpan"]

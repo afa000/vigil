@@ -43,6 +43,13 @@ type Session = {
     count: number
     threads: number
     items: Proposal[]
+    groups?: {
+      action: string
+      method: 'rules' | 'model'
+      state: string
+      indices: number[]
+      evidence?: { line: number }
+    }[]
     comparison?: { model: string; seconds: number; failed: number } | null
   }
 }
@@ -112,12 +119,20 @@ export default function LiveInbox({ token }: { token: string }) {
         location.assign(body.url)
         return
       }
-      if (action === 'source' && preview) {
+      if ((action === 'source' || action === 'receipt') && preview) {
+        const group = action === 'receipt' ? preview.groups?.[index] : undefined
         setSource({
           quote: body.quote,
           timing: body.timing,
           received: body.received,
-          item: preview.items[index],
+          item: group
+            ? {
+                action: group.action,
+                outcome: group.state,
+                due: null,
+                reason: group.state + ' · Later message. Verify it refers to the same request.',
+              }
+            : preview.items[index],
         })
         return
       }
@@ -384,6 +399,68 @@ export default function LiveInbox({ token }: { token: string }) {
                       {preview.threads} threads failed
                     </small>
                   </div>
+                )}
+                {!!preview.groups?.length && (
+                  <section className="reconciled" aria-label="Reconciled tasks">
+                    <h3>Reconciled tasks</h3>
+                    <p>Grouped separately for each method. Check likely matches before acting.</p>
+                    {(['rules', 'model'] as const).map((method) => {
+                      const groups = preview.groups!.filter((g) => g.method === method)
+                      if (!groups.length) return null
+                      const done = groups.filter((g) => g.state === 'Completed').length
+                      return (
+                        <div key={method}>
+                          <strong>
+                            {method === 'model' ? 'Gemma' : 'Rules'} · {groups.length}{' '}
+                            {groups.length === 1 ? 'group' : 'groups'} · {done} completed
+                          </strong>
+                          {groups.map((group) => {
+                            const row = preview.items[group.indices[group.indices.length - 1]]
+                            return (
+                              <div className="reconcileRow" key={group.indices[0]}>
+                                <div>
+                                  <strong>{group.action}</strong>
+                                  <small>
+                                    {group.state === 'Open' ? verdict[row.outcome] : group.state}
+                                    {group.indices.length > 1 &&
+                                      ' · ' + group.indices.length + ' matching requests'}
+                                    {group.state === 'Open' && row.due && ' · ' + localTime(row.due)}
+                                  </small>
+                                </div>
+                                <div className="evidenceLinks">
+                                  {group.indices.map((i, n) => (
+                                    <button
+                                      className="link"
+                                      key={i}
+                                      disabled={busy || session.paused}
+                                      onClick={() => act('source', i)}
+                                    >
+                                      {comparison
+                                        ? 'Thread ' + preview.items[i].thread
+                                        : 'Request ' + (n + 1)}
+                                    </button>
+                                  ))}
+                                  {group.evidence && (
+                                    <button
+                                      className="link"
+                                      disabled={busy || session.paused}
+                                      onClick={() => act('receipt', preview.groups!.indexOf(group))}
+                                    >
+                                      Later evidence
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )
+                    })}
+                    <h3>Original proposals</h3>
+                    <p>
+                      These show each extractor’s decision before checking for repeats and later updates.
+                    </p>
+                  </section>
                 )}
                 {preview.items.map((item, index) => (
                   <button
