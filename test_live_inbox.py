@@ -3,6 +3,7 @@ import base64
 import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
@@ -14,13 +15,55 @@ if not all(find_spec(pkg) for pkg in ("fastapi", "httpx", "pydantic", "google_au
 import httpx
 
 from dashboard_api import create_app
-from gmail_reader import Gmail, InboxError, body
+from gmail_reader import Gmail, InboxError, body, scan
+from inbox import Event
 from live_inbox import Pilot, SCOPE
 from model_inbox import Result, propose
 
 
 def part(text, mime="text/plain"):
     return dict(mimeType=mime, body=dict(data=base64.urlsafe_b64encode(text.encode()).decode()))
+
+
+class DeadlineCases(unittest.TestCase):
+    """Run fixed fictional proposals through the live preview, without Gmail or inference."""
+    def preview(self, text, action="complete assessment"):
+        from unittest.mock import Mock
+        gmail = Mock()
+        gmail.ids.return_value = ["m"]
+        gmail.message.return_value = ("t", dict(id="m", body=text, received_at="2028-02-28T23:00:00-05:00"))
+        event = Event("m", action, "open", None, text.splitlines()[0])
+        with patch("gmail_reader.model_info"), patch("gmail_reader.propose", return_value=Result([event])):
+            result = scan(gmail, "L", 7, datetime(2028, 3, 1, tzinfo=timezone.utc), lambda: None, compare=True)
+        return result["items"]
+
+    def test_receipt_windows(self):
+        for wording, expected in [
+            ("within 48 hours of receiving this email", "2028-03-02T04:00:00+00:00"),
+            ("within three days of receipt", "2028-03-03T04:00:00+00:00"),
+            ("within 1 week after receiving this message", "2028-03-07T04:00:00+00:00"),
+        ]:
+            with self.subTest(wording=wording):
+                rows = self.preview("Please complete the assessment " + wording + ".")
+                self.assertEqual([r["due"] for r in rows], [expected, expected])
+
+    def test_invitation_is_an_estimate(self):
+        row = self.preview("Book your interview.\nThis invitation expires in two (2) days.",
+                           "schedule interview")[-1]
+        self.assertEqual(row.get("estimate"), "2028-03-02T04:00:00+00:00")
+        self.assertEqual(row["outcome"], "REVIEW")
+        self.assertIsNone(row["due"])
+
+    def test_ambiguous_or_unrelated(self):
+        for wording in ["within 5 business days of receipt", "within 3 days of the interview",
+                        "within 0 days of receipt", "within two (5) days of receipt",
+                        "within 5 days of receipt or by Friday", "within 2 days of receipt of the link",
+                        "within 7 days", "within 1 day of receipt and within 2 days of receipt",
+                        "at your convenience. This invitation expires in one week"]:
+            with self.subTest(wording=wording):
+                for row in self.preview("Complete the assessment " + wording + "."):
+                    self.assertIsNone(row["due"])
+                    self.assertIsNone(row.get("estimate"))
 
 
 class InboxTests(unittest.IsolatedAsyncioTestCase):

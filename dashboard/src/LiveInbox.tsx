@@ -22,6 +22,8 @@ type Proposal = {
   outcome: string
   reason: string
   due: string | null
+  estimate?: string
+  timingSpan?: [number, number]
   method?: 'rules' | 'model'
   thread?: number
   failed?: boolean
@@ -71,7 +73,12 @@ export default function LiveInbox({ token }: { token: string }) {
       : '',
   )
   const [confirm, setConfirm] = useState('')
-  const [source, setSource] = useState<{ quote: string; received: string; item: Proposal }>()
+  const [source, setSource] = useState<{
+    quote: string
+    timing?: string
+    received: string
+    item: Proposal
+  }>()
   const [message, setMessage] = useState('')
   const [consent, setConsent] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -106,7 +113,12 @@ export default function LiveInbox({ token }: { token: string }) {
         return
       }
       if (action === 'source' && preview) {
-        setSource({ quote: body.quote, received: body.received, item: preview.items[index] })
+        setSource({
+          quote: body.quote,
+          timing: body.timing,
+          received: body.received,
+          item: preview.items[index],
+        })
         return
       }
       setSession(body)
@@ -388,7 +400,13 @@ export default function LiveInbox({ token }: { token: string }) {
                         </small>
                       )}
                       <strong>{item.action}</strong>
-                      <small>{item.due ? localTime(item.due) : item.reason}</small>
+                      <small>
+                        {item.estimate
+                          ? 'Estimated expiry · ' + localTime(item.estimate)
+                          : item.due
+                            ? (item.timingSpan ? 'From receipt · ' : '') + localTime(item.due)
+                            : item.reason}
+                      </small>
                     </span>
                     <span className={'flag ' + item.outcome}>{verdict[item.outcome]}</span>
                     <ChevronRight className="arrow" />
@@ -419,6 +437,16 @@ export default function LiveInbox({ token }: { token: string }) {
           {source && (
             <Modal title={source.item.action} close={() => setSource(undefined)}>
               <p>{source.item.reason}</p>
+              {source.timing && (
+                <>
+                  <h3>{source.item.estimate ? 'Estimated expiry' : 'Deadline from receipt'}</h3>
+                  <p>
+                    {localTime(source.item.estimate || source.item.due!)} · Calculated from the time Gmail
+                    received the message. Each day counts as 24 hours.
+                  </p>
+                  <blockquote dir="auto">{source.timing}</blockquote>
+                </>
+              )}
               <details open>
                 <summary>
                   <Mail />

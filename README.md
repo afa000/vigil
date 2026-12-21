@@ -40,6 +40,12 @@ The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, or
 
 The pilot uses a real clock outside focus. It never sends mail, schedules alerts or writes messages to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The server holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
 
+### Relative deadlines in the preview
+
+The [live timing parser](live_deadlines.py) checks the original message after either extractor identifies a task. For example, “Finish the technical assessment within three days of receipt” adds 72 hours to the Gmail receipt time in UTC. Reloading the preview does not restart that clock. An explicit deadline already found by the date parser takes precedence.
+
+For an interview booking request, “This invitation expires in two days” gives a duration without an explicit start. Vigil displays an estimated expiry from receipt and leaves the task in review. Estimates never enter the alert policy. Open the proposal to see the timing phrase and receipt time. Business days, conflicting windows and unsupported wording need manual review. These rules apply only to the Gmail preview.
+
 ### Compare rules with local Gemma
 
 **Check messages** runs rules only. To opt into model processing, start a trusted local Ollama instance with `gemma4:12b` installed, select up to five messages and choose **Compare locally**. The server fetches each message once and runs both extractors on the same threads. Each thread gets paired rows. Open a row to verify the evidence. Model time includes validation and any cold start, excluding Gmail retrieval.

@@ -175,7 +175,12 @@ class Pilot:
         with self.lock:
             check()
             if cmd.action == "source":
+                timing = ""
+                if "timingSpan" in item:
+                    start, stop = item["timingSpan"]
+                    timing = message["body"][start:stop][:450]
                 return {"quote": quote[:450] or "No readable text. Check the message in Gmail.",
+                        "timing": timing,
                         "received": message["received_at"]}
             if scanning:
                 self.preview = result
