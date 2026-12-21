@@ -9,13 +9,51 @@ Vigil is a personal assistant in development. Its first use case is tracking int
 Use Python 3.10+ with the standard library. No installation, account, network connection or API key is required.
 
 ```sh
+python worker.py demo
 python benchmark.py
 python replay.py
 python vigil.py
 python -m unittest -v
 ```
 
-All commands work offline using fictional data. The benchmark reads local fixtures. The replays use a simulated clock. Nothing connects to a real inbox, calls a model or sends notifications.
+All commands work offline using fictional data. The replays use a simulated clock. An alert is a local decision printed to the terminal. Nothing connects to a real inbox, calls a model or sends notifications.
+
+## Durable reminders
+
+Run `python worker.py demo` for a self-contained example in a temporary SQLite database. A coding assessment moves from 20:45 to 22:30. The one-hour warning moves from 19:45 to 21:30. After two database reopens and repeated imports there is one pending check, for revision 2. Canceling that revision leaves no assessment alert. A separate interview still triggers its own alert.
+
+### Inspect the same timeline across processes
+
+From PowerShell, use a fresh temporary file for each run. The file remains available for inspection.
+
+```powershell
+$db = Join-Path ([IO.Path]::GetTempPath()) ("vigil-" + [guid]::NewGuid() + ".sqlite")
+python worker.py --db $db sync t07 --at 2027-01-14T19:00-05:00
+python worker.py --db $db sync t07 --at 2027-01-14T19:30-05:00
+python worker.py --db $db tick --at 2027-01-14T19:45-05:00
+python worker.py --db $db status
+python worker.py --db $db cancel "t07:complete assessment" 2
+python worker.py --db $db tick --at 2027-01-14T21:30-05:00
+python worker.py --db $db status
+```
+
+Both ticks should be quiet. The first status shows revision 2 with a check at 02:30 UTC the next day. The second shows a canceled task with no check. Skip the cancellation on a fresh run to see the alert instead.
+
+### Worker controls
+
+- `sync THREAD` imports the named fictional thread through the specified time. Run it again to load later messages. This is a manual import.
+- `tick` evaluates pending checks once. Both `tick` and `sync` default to the system clock. Use an explicit offset with `--at` for simulations.
+- `python worker.py --db $db run --interval 5` polls every five seconds using the system clock until Ctrl+C. Run it in a separate terminal. Use the same file path for controls and keep simulated timelines separate from live clock runs.
+- `focus 2027-01-14T20:00-05:00` holds interruptions by default. Add `--allow-urgent` to permit alerts in the reminder window. `unfocus` ends focus early. `pause` and `resume` control check processing across restarts.
+- `cancel TASK REVISION` and `complete TASK REVISION` reject stale revisions. Manual closure is final for that thread and action. `status` shows settings, tasks and decision history. Database times use UTC.
+
+### What survives a restart
+
+[The store](reminders.py) keeps task revisions, one pending check per task, settings and decisions. Revisions and replacement checks commit together. A replayed source ID cannot undo a newer deadline even if its receipt time changes. Only extracted facts and identifiers enter the database. Message bodies stay in the fictional fixtures.
+
+The [worker](worker.py) takes a SQLite write lock before selecting due checks. It verifies the current revision, evaluates the policy and commits the decision with the check removal or reschedule. A unique index allows one alert per task and deadline. A crash before commit leaves the check pending. A crash after commit can prevent terminal output, so inspect the decision log. Expired and uncertain deadlines go to review.
+
+The [recovery tests](test_reminders.py) cover separate processes, interrupted writes, competing workers and redelivered mail. These guarantees cover the local database only. The worker cannot wake a sleeping computer or guarantee an external notification.
 
 ## Inbox benchmark
 
@@ -63,6 +101,6 @@ The original demo supplies the latest version at each step. The inbox replay rec
 
 ## Next experiment
 
-Persist task revisions and scheduled checks in SQLite. Extend a deadline, restart twice and verify that only the current check survives. Then cancel the task and verify that nothing fires.
+Compare structured model extraction against the saved rules on independent fictional threads. Validate source quotes and keep reminder permissions in the policy.
 
 Use fictional fixtures only in this repository. Keep real messages, account credentials and personal databases outside the checkout.
