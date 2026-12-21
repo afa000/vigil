@@ -137,6 +137,24 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         await self.login([SCOPE, "unexpected"])
         self.assertFalse(self.pilot.token)
 
+    async def test_receipt_refetched_only_for_selected_group(self):
+        await self.login()
+        await self.post("labels")
+        batch = [
+            ("t", dict(id="a", body="Complete your assessment.", received_at="2027-01-01T12:00:00Z")),
+            ("t", dict(id="b", body="Your assessment is complete.", received_at="2027-01-02T12:00:00Z")),
+        ]
+        with patch.object(Gmail, "ids", return_value=["a", "b"]), patch.object(
+                Gmail, "message", side_effect=batch + [batch[1]]) as fetch:
+            preview = (await self.post("check", label="L")).json()["preview"]
+            self.assertEqual(preview["groups"][0]["state"], "Completed")
+            self.assertNotIn("Your assessment is complete.", json.dumps(preview))
+            self.assertEqual((await self.post("receipt", index=1)).status_code, 400)
+            self.assertEqual((await self.post("receipt")).json()["quote"], "Your assessment is complete.")
+            fetch.assert_called_with("b", "L")
+            await self.post("pause")
+            self.assertEqual((await self.post("receipt")).status_code, 400)
+
     async def test_preview_evidence_and_failed_refresh(self):
         await self.login()
         self.assertEqual((await self.post("check", label="INBOX")).status_code, 400)

@@ -40,6 +40,16 @@ The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, or
 
 The pilot uses a real clock outside focus. It never sends mail, schedules alerts or writes messages to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The server holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
 
+### Reconcile repeated requests and follow-ups
+
+**Reconciled tasks** groups related requests separately for rules and Gemma. Use the source buttons to compare the original requests. **Later evidence** fetches the line behind a possible status change. The original proposal list remains available below the groups.
+
+The [reconciler](reconciliation.py) uses message order, thread membership and application context. Across threads, it requires a matching sender domain and either a shared application reference or matching role wording within 30 days. Matching transcript instructions can indicate a repeat. Other actions require the same application reference and matching body text. Conflicting deadlines stay separate.
+
+An explicit later acknowledgment can mark a task **Completed** in the preview. A weaker cross-thread match shows **Check completion**. Interview details with a time and rescheduling option can suggest **Likely booked**. A passed deadline alone never proves completion. Shared hiring platforms and repeated job titles can produce false matches. Review the sources before relying on a group.
+
+Each check rebuilds groups from the selected messages. Changing the label or time range can exclude important follow-ups. This preview never changes Gmail, dismisses a saved reminder or schedules delivery. The [fictional cases](test_reconciliation.py) cover duplicates, distinct tasks, completion, ambiguity and reopened requests.
+
 ### Relative deadlines in the preview
 
 The [live timing parser](live_deadlines.py) checks the original message after either extractor identifies a task. For example, “Finish the technical assessment within three days of receipt” adds 72 hours to the Gmail receipt time in UTC. Reloading the preview does not restart that clock. An explicit deadline already found by the date parser takes precedence.

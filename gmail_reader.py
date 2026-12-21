@@ -5,6 +5,7 @@ import re
 from time import perf_counter
 from collections import defaultdict
 from datetime import datetime, timezone
+from email.utils import parseaddr
 from html.parser import HTMLParser
 
 import httpx
@@ -12,6 +13,7 @@ import httpx
 from inbox import extract
 from live_deadlines import resolve_window
 from model_inbox import MODEL, model_info, propose
+from reconciliation import reconcile
 from vigil import Commitment, Context, Policy
 
 ROOT = "https://gmail.googleapis.com/gmail/v1/users/me/"
@@ -138,7 +140,10 @@ class Gmail:
         if data["id"] != mid or label not in labels or labels & EXCLUDE:
             raise InboxError("A message changed labels. Check the selection again.")
         received = datetime.fromtimestamp(int(data["internalDate"]) / 1000, timezone.utc)
-        return data["threadId"], {"id": mid, "received_at": received.isoformat(),
+        sender = next((h["value"] for h in data["payload"].get("headers", [])
+                       if h["name"].lower() == "from"), "")
+        domain = parseaddr(sender, strict=False)[1].lower().partition("@")[2]
+        return data["threadId"], {"id": mid, "received_at": received.isoformat(), "domain": domain,
                                   "body": body(data["payload"])}
 
 
@@ -220,4 +225,5 @@ def scan(gmail, label, days, now, check, *, compare=False):
         items.sort(key=lambda item: (item["due"] is None, item["due"] or ""))
     return {"count": len(ids), "threads": len(grouped), "label": label, "days": days,
             "checked": now.isoformat(), "items": items,
+            "groups": reconcile(items, grouped),
             "comparison": dict(model=MODEL, failed=failures, seconds=round(elapsed, 2)) if compare else None}
