@@ -9,6 +9,8 @@ Vigil is a personal assistant in development. Its first use case is tracking int
 Use Python 3.10+ with the standard library. No installation, account, network connection or API key is required.
 
 ```sh
+python inbox_report.py
+python inbox_report.py --case x029
 python model_benchmark.py --compare
 python model_benchmark.py
 python model_benchmark.py --inspect h16
@@ -21,9 +23,15 @@ python -m unittest -v
 
 The commands above use fictional data and saved predictions. No model installation is needed to replay the comparison. An alert is a local decision. Nothing connects to a real inbox or sends notifications.
 
-## Choosing the local model
+## Comparing seven local models on 134 emails
 
-**Gemma 4 12B is the default for live experiments.** Each model received the same numbered evidence lines and response schema. A second prompt added the six allowed action names to the instructions. The scheduler still uses rules. No model writes to SQLite.
+**Gemma 4 12B remains the default for live experiments.** It matched 101 of 110 fictional threads exactly. At a single simulated check, it missed 4 of 38 expected alerts and added 2 unnecessary ones. The rules alone missed 19 and added 8. The scheduler still uses rules. No model writes to SQLite.
+
+Run `python inbox_report.py --case x029` to see a missed deadline extension. Then inspect `x062` to see how even a correct model proposal can lead to a missed alert. The [expanded evaluation](EVALUATION.md) covers the seven runs, scoring, hardware, limitations and live replay instructions.
+
+## Earlier three-model comparison
+
+Each model received the same numbered evidence lines and response schema. A second prompt added the six allowed action names to the instructions.
 
 | Model | Original prompt, 20 threads | Explicit actions, same 20 | Explicit actions, 12 fresh threads | Extra tasks on fresh set | Median on fresh set |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -70,7 +78,7 @@ python model_benchmark.py --live --dataset selection --save comparison.local.jso
 python model_benchmark.py --live --model qwen3.5:9b --prompt original
 ```
 
-Use `--model` with `gemma4:12b`, `qwen3.5:9b` or `ministral-3:8b`. The default prompt is `explicit`. Without `--dataset selection`, a live comparison uses the original 20 threads. The adapter sends numbered fictional body lines to loopback port 11434. It has no tools, credentials or authority to update reminders. A failed single-thread request displays a review warning and rule candidates. A missing model stops a full live comparison.
+Use `--model` with a tag from `python model_benchmark.py --help`. The default prompt is `explicit`. Without `--dataset selection`, a live comparison uses the original 20 threads. The adapter sends numbered fictional body lines to loopback port 11434. It has no tools, credentials or authority to update reminders. A failed single-thread request displays a review warning and rule candidates. A missing model stops a full live comparison.
 
 The [initial run](fixtures/model-run.json) and [audit run](fixtures/model-audit.json) agreed on all events, review flags and decisions. The table uses the audit run, which also recorded rejected proposals and their token counts. The first run left those token counts at zero. Both used the same prompt, schema, seed 42 and temperature 0. The [offline tests](test_model.py) check the saved proposals and replay the decisions.
 
