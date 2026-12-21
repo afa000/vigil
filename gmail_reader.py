@@ -147,10 +147,11 @@ class Gmail:
                                   "body": body(data["payload"])}
 
 
-def scan(gmail, label, days, now, check, *, compare=False):
+def scan(gmail, label, days, now, check, *, compare=False, ids=None):
     """Rebuild a complete selection before replacing the previous preview."""
     grouped = defaultdict(list)
-    ids = gmail.ids(label, days)
+    if ids is None:
+        ids = gmail.ids(label, days)
     if compare and len(ids) > 5:
         raise InboxError("Local comparison supports up to five messages. Narrow the selection.")
     if compare and ids:

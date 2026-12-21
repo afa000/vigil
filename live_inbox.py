@@ -15,6 +15,7 @@ from google_auth_oauthlib.flow import Flow
 from pydantic import BaseModel, ConfigDict, Field
 
 from gmail_reader import Gmail, InboxError, scan
+from monitor import Monitor
 from saved_tasks import SavedTasks, TaskError, fingerprint
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -50,7 +51,8 @@ class LiveCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     action: Literal["status", "connect", "labels", "check", "compare", "source", "receipt", "pause",
                     "resume", "clear", "disconnect", "save", "dismiss", "edit", "complete", "restore",
-                    "archive", "forget", "snooze"]
+                    "archive", "forget", "snooze", "watch", "unwatch", "monitor_start", "monitor_stop",
+                    "focus_on", "focus_off", "alerts_on", "alerts_off"]
     task_id: str = Field(default="", max_length=32)
     revision: int = Field(default=0, ge=0)
     title: str = Field(default="", max_length=100)
@@ -80,6 +82,8 @@ class Pilot:
         self.account = ""
         self.expires = 0
         self.paused = False
+        self.monitor = Monitor()
+        self.message_ids = frozenset()
         self.version += 1
 
     def expire(self, deadline):
@@ -137,7 +141,7 @@ class Pilot:
         tasks, preview = self.tasks.snapshot(self.account, self.preview)
         return dict(configured=self.path.is_file(), connected=bool(self.token), paused=self.paused,
                     labels=self.labels, preview=preview, version=self.version, expires=self.expires,
-                    tasks=tasks)
+                    tasks=tasks, monitor=self.monitor.status())
 
     def require(self, owner):
         if not self.token or self.owner != owner or time.time() >= self.expires:
@@ -145,7 +149,27 @@ class Pilot:
         if self.paused:
             raise InboxError("Resume Gmail before checking messages.")
 
-    def read(self, owner, cmd):
+    def poll(self):
+        with self.lock:
+            m = self.monitor
+            if not m.watch or self.paused or time.time() < m.next_mail:
+                return
+            if time.time() >= self.expires:
+                self.reset()
+                return
+            owner = self.owner
+            m.next_mail = time.time() + 300
+            cmd = LiveCommand(action="compare" if self.preview["comparison"] else "check",
+                              label=self.preview["label"], days=self.preview["days"], version=self.version)
+        try:
+            self.read(owner, cmd, background=True)
+        except Exception:
+            with self.lock:
+                if self.monitor is m and m.watch:
+                    m.mail_note = ("Check interrupted. Keeping the previous preview. "
+                                   "Check the selection size or try a manual refresh.")
+
+    def read(self, owner, cmd, background=False):
         with self.lock:
             self.require(owner)
             version = self.version
@@ -155,6 +179,8 @@ class Pilot:
             scanning = cmd.action in ("check", "compare")
             if scanning and cmd.label not in self.labels:
                 raise InboxError("Select a custom Gmail label first.")
+            if scanning and not background and self.monitor.watch:
+                raise InboxError("Stop watching before running a new scan.")
             if cmd.action in ("source", "receipt"):
                 rows = self.preview["groups" if cmd.action == "receipt" else "items"] if self.preview else []
                 if cmd.index >= len(rows):
@@ -182,8 +208,16 @@ class Pilot:
                 check()
                 labels = gmail.labels()
             elif scanning:
+                ids = gmail.ids(cmd.label, cmd.days)
+                with self.lock:
+                    check()
+                    if background and self.message_ids == frozenset(ids):
+                        self.monitor.last_mail = time.time()
+                        self.monitor.polls += 1
+                        self.monitor.mail_note = "No changes. Skipped message bodies and extraction."
+                        return
                 result = scan(gmail, cmd.label, cmd.days, datetime.now(timezone.utc), check,
-                              compare=cmd.action == "compare")
+                              compare=cmd.action == "compare", ids=ids)
             else:
                 _, message = gmail.message(item["source"], label)
                 quote = message["body"]
@@ -203,11 +237,44 @@ class Pilot:
                         "received": message["received_at"]}
             if scanning:
                 self.preview = result
+                self.message_ids = frozenset(ids)
+                if background:
+                    self.monitor.last_mail = time.time()
+                    self.monitor.polls += 1
+                    self.monitor.changes += 1
+                    self.monitor.mail_note = "Selection changed. Review the refreshed proposals."
             else:
                 self.labels = labels
                 self.account = account
             self.version += 1
-            return self.status()
+            if not background:
+                return self.status()
+
+    def configure(self, owner, action):
+        m = self.monitor
+        if action == "monitor_stop":
+            self.monitor = Monitor()
+        elif self.paused:
+            raise InboxError("Resume Gmail first.")
+        elif action == "watch":
+            self.require(owner)
+            if not self.preview or self.preview["label"] not in self.labels:
+                raise InboxError("Check a selection before watching it.")
+            m.enabled = m.watch = True
+            m.next_mail = m.last_mail = m.polls = m.changes = 0
+            m.mail_note = "Checking selection…"
+        elif action == "monitor_start":
+            m.enabled = True
+        elif not m.enabled:
+            raise InboxError("Start monitoring first.")
+        elif action == "unwatch":
+            m.watch = False
+        elif action in ("alerts_on", "alerts_off"):
+            m.desktop = action == "alerts_on" and os.name == "nt"
+        elif action in ("focus_on", "focus_off"):
+            m.focus = time.time() + 1800 if action == "focus_on" else 0
+        self.version += 1
+        return self.status()
 
     def execute(self, cmd, request, response):
         owner = request.cookies.get(COOKIE)
@@ -226,7 +293,12 @@ class Pilot:
                 self.tasks.change(cmd)
                 self.version += 1
                 return self.status()
-            if self.version != cmd.version or not owner or self.owner != owner:
+            if self.version != cmd.version:
+                raise InboxError("Session changed. Refresh the inbox.")
+            if cmd.action in ("monitor_start", "monitor_stop", "watch", "unwatch", "alerts_on",
+                              "alerts_off", "focus_on", "focus_off"):
+                return self.configure(owner, cmd.action)
+            if not owner or self.owner != owner:
                 raise InboxError("Session changed. Refresh the inbox.")
             if cmd.action in ("save", "dismiss"):
                 self.require(owner)
@@ -241,10 +313,14 @@ class Pilot:
                 return dict(self.status(), revoked=not token or revoke(token))
             if cmd.action in ("pause", "resume", "clear"):
                 if cmd.action == "clear":
+                    self.message_ids = frozenset()
+                    self.monitor.watch = False
                     self.preview = None
                     self.labels = {}
                 else:
                     self.paused = cmd.action == "pause"
+                    if self.paused:
+                        self.monitor = Monitor()
                 self.version += 1
                 return self.status()
         return self.read(owner, cmd)

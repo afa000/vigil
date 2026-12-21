@@ -50,6 +50,10 @@ class SavedTasks:
                 due TEXT, wake TEXT, revision INTEGER NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS links (
                 fingerprint TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS attempts (
+                task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                due TEXT NOT NULL, wake TEXT NOT NULL, outcome TEXT NOT NULL,
+                PRIMARY KEY(task,due,wake))""")
             yield db
 
     def snapshot(self, account, preview):

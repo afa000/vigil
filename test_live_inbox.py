@@ -139,6 +139,75 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         await self.login([SCOPE, "unexpected"])
         self.assertFalse(self.pilot.token)
 
+    async def test_pin_preview_skip_unchanged_and_refresh_on_removal(self):
+        await self.login()
+        self.assertEqual((await self.post("watch")).status_code, 400)
+        await self.post("labels")
+        await self.post("check", label="L")
+        await self.post("watch", label="OTHER", days=30)
+        version = self.pilot.version
+        self.calls.clear()
+        self.pilot.poll()
+        self.pilot.poll()
+        self.assertEqual(self.calls, ["messages"])
+        self.assertEqual(self.pilot.version, version)
+        self.assertEqual(self.pilot.monitor.polls, 1)
+        self.assertEqual((await self.post("check", label="L")).status_code, 400)
+        self.pilot.monitor.next_mail = 0
+        with patch.object(Gmail, "ids", return_value=[]):
+            self.pilot.poll()
+        self.assertEqual(self.pilot.preview["count"], 0)
+        self.assertEqual(self.pilot.monitor.changes, 1)
+        self.assertGreater(self.pilot.version, version)
+        await self.post("clear")
+        self.assertFalse(self.pilot.monitor.watch)
+        self.assertTrue(self.pilot.monitor.enabled)
+        await self.post("pause")
+        self.assertFalse(self.pilot.monitor.enabled)
+
+    async def test_watch_preserves_comparison_cap_and_stops_at_expiry(self):
+        await self.login()
+        await self.post("labels")
+        with patch.object(Gmail, "ids", return_value=[]):
+            await self.post("compare", label="L")
+        await self.post("watch")
+        original = self.pilot.preview
+        with patch.object(Gmail, "ids", return_value=list("abcdef")), patch.object(Gmail, "message") as read:
+            self.pilot.poll()
+            read.assert_not_called()
+        self.assertIs(self.pilot.preview, original)
+        self.pilot.monitor.next_mail = 0
+        with patch("gmail_reader.model_info"), patch("gmail_reader.propose", return_value=Result([])) as model:
+            self.pilot.poll()
+            model.assert_called_once()
+            self.pilot.monitor.next_mail = 0
+            self.pilot.poll()
+            model.assert_called_once()
+        self.assertEqual(self.pilot.monitor.changes, 1)
+        self.pilot.expire(self.pilot.expires)
+        self.assertFalse(self.pilot.monitor.enabled)
+        self.assertFalse(self.pilot.message_ids)
+        self.assertIsNone(self.pilot.preview)
+
+    async def test_background_failure_and_stop_preserve_preview(self):
+        await self.login()
+        await self.post("labels")
+        await self.post("check", label="L")
+        await self.post("watch")
+        original = self.pilot.preview
+        with patch.object(Gmail, "ids", side_effect=ValueError("private")):
+            self.pilot.poll()
+        self.assertNotIn("private", self.pilot.monitor.mail_note)
+        self.assertIn("interrupted", self.pilot.monitor.mail_note)
+        self.pilot.monitor.next_mail = 0
+        def interrupt():
+            self.pilot.configure(self.pilot.owner, "monitor_stop")
+            return []
+        with patch.object(Gmail, "ids", side_effect=lambda *args: interrupt()):
+            self.pilot.poll()
+        self.assertIs(self.pilot.preview, original)
+        self.assertFalse(self.pilot.monitor.enabled)
+
     async def test_save_correct_and_reload_without_mail_or_session(self):
         await self.login()
         await self.post("labels")
