@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Modal } from './ui'
 import Dusk from './Dusk'
+import SavedTasks, { type Saved, type Changes } from './SavedTasks'
 import './inbox.css'
 
 type Proposal = {
@@ -30,6 +31,7 @@ type Proposal = {
   task?: boolean
 }
 type Session = {
+  tasks?: Saved[]
   connected: boolean
   configured: boolean
   paused: boolean
@@ -49,6 +51,8 @@ type Session = {
       state: string
       indices: number[]
       evidence?: { line: number }
+      saved?: string[]
+      partial?: boolean
     }[]
     comparison?: { model: string; seconds: number; failed: number } | null
   }
@@ -97,7 +101,11 @@ export default function LiveInbox({ token }: { token: string }) {
       preview?.items.filter((i) => i.method === method && i.task && i.outcome !== 'CANCELED').length ?? 0
     return count + (count === 1 ? ' proposal' : ' proposals')
   }
-  async function act(action: string, index = 0) {
+  async function act(
+    action: string,
+    index = 0,
+    fields: Changes & { task_id?: string; revision?: number } = {},
+  ) {
     setBusy(true)
     setComparing(action === 'compare')
     if (action !== 'status') setError('')
@@ -108,7 +116,7 @@ export default function LiveInbox({ token }: { token: string }) {
       const res = await fetch('/api/inbox', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Vigil': token },
-        body: JSON.stringify({ action, index, version: session?.version || 0, label, days }),
+        body: JSON.stringify({ action, index, version: session?.version || 0, label, days, ...fields }),
       })
       const body = await res.json()
       if (!res.ok)
@@ -137,6 +145,12 @@ export default function LiveInbox({ token }: { token: string }) {
         return
       }
       setSession(body)
+      if (
+        ['save', 'dismiss', 'edit', 'complete', 'restore', 'snooze', 'archive', 'forget'].includes(action)
+      )
+        setMessage(
+          action === 'forget' ? 'Local task and decision removed.' : 'Decision saved on this computer.',
+        )
       setLoaded(action === 'labels' || Object.keys(body.labels).length > 0)
       if (action === 'status') {
         setLabel(body.preview?.label || '')
@@ -220,6 +234,16 @@ export default function LiveInbox({ token }: { token: string }) {
         </p>
       )}
       {!session && !error && <p>Checking connection…</p>}
+      {session && (
+        <SavedTasks
+          tasks={session.tasks ?? []}
+          busy={busy}
+          format={localTime}
+          change={(task, action, fields) =>
+            void act(action, 0, { ...fields, task_id: task.id, revision: task.revision })
+          }
+        />
+      )}
       {session && !session.connected && (
         <div className="columns">
           <section className="card inboxBox">
@@ -238,7 +262,8 @@ export default function LiveInbox({ token }: { token: string }) {
             </p>
             <p>
               Vigil keeps the access token, label list and proposed tasks in memory for up to an hour.
-              Bodies are discarded after processing. Opening evidence fetches the message again.
+              Bodies are discarded after processing. Opening evidence fetches the message again. Loading
+              labels also checks your account to match saved decisions.
             </p>
             {session.configured ? (
               <>
@@ -403,7 +428,11 @@ export default function LiveInbox({ token }: { token: string }) {
                 {!!preview.groups?.length && (
                   <section className="reconciled" aria-label="Reconciled tasks">
                     <h3>Reconciled tasks</h3>
-                    <p>Grouped separately for each method. Check likely matches before acting.</p>
+                    <p>
+                      Check likely matches before acting. Save or dismiss stores the task, deadline and
+                      source fingerprints locally, even after disconnecting. Estimates stay out of saved
+                      deadlines.
+                    </p>
                     {(['rules', 'model'] as const).map((method) => {
                       const groups = preview.groups!.filter((g) => g.method === method)
                       if (!groups.length) return null
@@ -412,10 +441,12 @@ export default function LiveInbox({ token }: { token: string }) {
                         <div key={method}>
                           <strong>
                             {method === 'model' ? 'Gemma' : 'Rules'} · {groups.length}{' '}
-                            {groups.length === 1 ? 'group' : 'groups'} · {done} completed
+                            {groups.length === 1 ? 'group' : 'groups'} · {done}{' '}
+                            {done === 1 ? 'completion' : 'completions'} inferred from mail
                           </strong>
                           {groups.map((group) => {
                             const row = preview.items[group.indices[group.indices.length - 1]]
+                            const matches = session.tasks?.filter((t) => group.saved?.includes(t.id)) ?? []
                             return (
                               <div className="reconcileRow" key={group.indices[0]}>
                                 <div>
@@ -426,8 +457,38 @@ export default function LiveInbox({ token }: { token: string }) {
                                       ' · ' + group.indices.length + ' matching requests'}
                                     {group.state === 'Open' && row.due && ' · ' + localTime(row.due)}
                                   </small>
+                                  {matches.map((t) => (
+                                    <small key={t.id}>
+                                      Saved · {t.title} · {t.state}
+                                      {t.due !== row.due ? ' · Deadline differs from proposal' : ''}
+                                    </small>
+                                  ))}
+                                  {group.partial && (
+                                    <small>
+                                      Partial match · Review the individual sources before changing your
+                                      decision.
+                                    </small>
+                                  )}
                                 </div>
                                 <div className="evidenceLinks">
+                                  {!matches.length && (
+                                    <>
+                                      <button
+                                        className="secondary"
+                                        disabled={busy || session.paused}
+                                        onClick={() => act('save', preview.groups!.indexOf(group))}
+                                      >
+                                        Save task
+                                      </button>
+                                      <button
+                                        className="link"
+                                        disabled={busy || session.paused}
+                                        onClick={() => act('dismiss', preview.groups!.indexOf(group))}
+                                      >
+                                        Dismiss
+                                      </button>
+                                    </>
+                                  )}
                                   {group.indices.map((i, n) => (
                                     <button
                                       className="link"
@@ -543,7 +604,7 @@ export default function LiveInbox({ token }: { token: string }) {
                 {confirm === 'clear'
                   ? 'Remove the local results and label list. Keep this session connected.'
                   : 'Clear this local session and ask Google to revoke all access granted to this Google Cloud project.'}{' '}
-                Your original emails stay in Gmail.
+                Your original emails stay in Gmail. Saved tasks and dismissals stay on this computer.
               </p>
               <div className="actions">
                 <button className="secondary" onClick={() => setConfirm('')}>

@@ -15,6 +15,7 @@ from google_auth_oauthlib.flow import Flow
 from pydantic import BaseModel, ConfigDict, Field
 
 from gmail_reader import Gmail, InboxError, scan
+from saved_tasks import SavedTasks, TaskError, fingerprint
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 CLIENT = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".config")) / "Vigil" / "client_secret.json"
@@ -47,7 +48,14 @@ def revoke(token):
 
 class LiveCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["status", "connect", "labels", "check", "compare", "source", "receipt", "pause", "resume", "clear", "disconnect"]
+    action: Literal["status", "connect", "labels", "check", "compare", "source", "receipt", "pause",
+                    "resume", "clear", "disconnect", "save", "dismiss", "edit", "complete", "restore",
+                    "archive", "forget", "snooze"]
+    task_id: str = Field(default="", max_length=32)
+    revision: int = Field(default=0, ge=0)
+    title: str = Field(default="", max_length=100)
+    due: str | None = Field(default=None, max_length=48)
+    wake: str | None = Field(default=None, max_length=48)
     label: str = Field(default="", max_length=160)
     days: Literal[1, 7, 30] = 7
     index: int = Field(default=0, ge=0)
@@ -57,6 +65,7 @@ class LiveCommand(BaseModel):
 class Pilot:
     def __init__(self, path=CLIENT):
         self.path = path
+        self.tasks = SavedTasks(path.with_name("tasks.sqlite3"))
         self.lock = RLock()
         self.timer = None
         self.version = 0
@@ -68,6 +77,7 @@ class Pilot:
         self.owner = self.token = self.state = ""
         self.flow = self.preview = None
         self.labels = {}
+        self.account = ""
         self.expires = 0
         self.paused = False
         self.version += 1
@@ -124,8 +134,10 @@ class Pilot:
                 return False
 
     def status(self):
+        tasks, preview = self.tasks.snapshot(self.account, self.preview)
         return dict(configured=self.path.is_file(), connected=bool(self.token), paused=self.paused,
-                    labels=self.labels, preview=self.preview, version=self.version, expires=self.expires)
+                    labels=self.labels, preview=preview, version=self.version, expires=self.expires,
+                    tasks=tasks)
 
     def require(self, owner):
         if not self.token or self.owner != owner or time.time() >= self.expires:
@@ -166,6 +178,8 @@ class Pilot:
         try:
             check()
             if cmd.action == "labels":
+                account = fingerprint(gmail.get("profile", fields="emailAddress")["emailAddress"].casefold())
+                check()
                 labels = gmail.labels()
             elif scanning:
                 result = scan(gmail, cmd.label, cmd.days, datetime.now(timezone.utc), check,
@@ -191,6 +205,7 @@ class Pilot:
                 self.preview = result
             else:
                 self.labels = labels
+                self.account = account
             self.version += 1
             return self.status()
 
@@ -207,8 +222,18 @@ class Pilot:
                 return self.begin(str(request.base_url) + "oauth/gmail", response)
             if cmd.action == "status":
                 return self.status()
+            if cmd.action in ("edit", "complete", "archive", "restore", "forget", "snooze"):
+                self.tasks.change(cmd)
+                self.version += 1
+                return self.status()
             if self.version != cmd.version or not owner or self.owner != owner:
                 raise InboxError("Session changed. Refresh the inbox.")
+            if cmd.action in ("save", "dismiss"):
+                self.require(owner)
+                self.tasks.decide(self.account, self.preview, cmd.index,
+                                  "active" if cmd.action == "save" else "dismissed")
+                self.version += 1
+                return self.status()
             if cmd.action == "disconnect":
                 token = self.token
                 self.reset()
@@ -232,6 +257,8 @@ def install(app, pilot):
             return pilot.execute(cmd, request, response)
         except InboxError as error:
             raise HTTPException(400, str(error)) from None
+        except TaskError as error:
+            raise HTTPException(409, str(error)) from None
         except Exception:
             raise HTTPException(502, "Gmail check failed. The last successful preview is unchanged.") from None
 

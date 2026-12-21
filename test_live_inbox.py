@@ -97,7 +97,9 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.headers["Authorization"], "Bearer fake-token")
         endpoint = request.url.path.split("/")[-1]
         self.calls.append(endpoint)
-        if endpoint == "labels":
+        if endpoint == "profile":
+            data = {"emailAddress": "test@example.org"}
+        elif endpoint == "labels":
             data = {"labels": [dict(type="user", id="L", name="Pilot"),
                                dict(type="system", id="INBOX", name="Inbox")]}
         elif endpoint == "messages":
@@ -137,6 +139,81 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         await self.login([SCOPE, "unexpected"])
         self.assertFalse(self.pilot.token)
 
+    async def test_save_correct_and_reload_without_mail_or_session(self):
+        await self.login()
+        await self.post("labels")
+        await self.post("check", label="L")
+        path = self.pilot.tasks.path
+        self.assertFalse(path.exists())
+        saved = (await self.post("save")).json()
+        task, = saved["tasks"]
+        self.assertEqual(saved["preview"]["groups"][0]["saved"], [task["id"]])
+        self.assertEqual((await self.post("save")).status_code, 409)
+        key = dict(task_id=task["id"], revision=task["revision"])
+        updated = await self.post("edit", **key, title="Send records", due="2030-01-01T05:00:00-05:00")
+        self.assertEqual(updated.json()["tasks"][0]["due"], "2030-01-01T10:00:00+00:00")
+        self.assertEqual((await self.post("complete", **key)).status_code, 409)
+        again = (await self.post("check", label="L")).json()
+        self.assertEqual(again["tasks"], updated.json()["tasks"])
+        self.assertEqual((await self.post("clear")).json()["tasks"], again["tasks"])
+        cold = Pilot(self.pilot.path)
+        self.assertFalse(cold.status()["connected"])
+        self.assertEqual(cold.status()["tasks"], again["tasks"])
+        for private in (b"test@example.org", b"fake-token", b"Please submit", b"fictional-secret"):
+            self.assertNotIn(private, path.read_bytes())
+
+    async def test_dismiss_reopen_snooze_complete_and_forget(self):
+        await self.login()
+        await self.post("labels")
+        await self.post("check", label="L")
+        task, = (await self.post("dismiss")).json()["tasks"]
+        self.assertEqual(task["state"], "dismissed")
+        self.pilot.reset()
+        self.client.cookies.clear()
+        for action, state, kwargs in [
+                ("restore", "active", {}), ("edit", "active", dict(title="Revised", due=None)),
+                ("snooze", "active", dict(wake="2099-01-01T10:00:00Z")), ("complete", "done", {}),
+                ("restore", "active", {}), ("archive", "dismissed", {})]:
+            task, = (await self.post(action, task_id=task["id"], revision=task["revision"], **kwargs)).json()["tasks"]
+            self.assertEqual(task["state"], state)
+            self.assertEqual(bool(task["wake"]), action == "snooze")
+        result = await self.post("forget", task_id=task["id"], revision=task["revision"])
+        self.assertEqual(result.json()["tasks"], [])
+        self.assertFalse(Pilot(self.pilot.path).status()["tasks"])
+
+    async def test_snooze_and_due_validation(self):
+        await self.login()
+        await self.post("labels")
+        await self.post("check", label="L")
+        task, = (await self.post("save")).json()["tasks"]
+        key = dict(task_id=task["id"], revision=1)
+        for when in ("2000-01-01T00:00Z", "2099-01-01T00:00Z", "invalid"):
+            self.assertEqual((await self.post("snooze", **key, wake=when)).status_code, 409)
+        self.assertEqual((await self.post("edit", **key, title="Fix", due="2030-01-01")).status_code, 409)
+        self.assertEqual((await self.post("status")).json()["tasks"], [task])
+
+    async def test_link_identity_is_scoped_to_account_action_and_source(self):
+        await self.login()
+        await self.post("labels")
+        await self.post("check", label="L")
+        preview = self.pilot.preview
+        group = preview["groups"][0]
+        preview["items"].append(dict(preview["items"][0], source="second"))
+        group["indices"].append(1)
+        task, = (await self.post("save")).json()["tasks"]
+        group["method"] = "model"
+        group["indices"] = [1]
+        def matches(account):
+            return self.pilot.tasks.snapshot(account, preview)[1]["groups"][0]
+        self.assertEqual(matches(self.pilot.account)["saved"], [task["id"]])
+        self.assertEqual(matches("different")["saved"], [])
+        preview["items"][0]["source"] = "new"
+        group["indices"] = [0, 1]
+        self.assertTrue(matches(self.pilot.account)["partial"])
+        self.assertEqual((await self.post("dismiss")).status_code, 409)
+        group["action"] = "Send references"
+        self.assertEqual(matches(self.pilot.account)["saved"], [])
+
     async def test_receipt_refetched_only_for_selected_group(self):
         await self.login()
         await self.post("labels")
@@ -165,7 +242,7 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Please submit", result.text)
         preview = result.json()["preview"]
         self.assertEqual(preview["items"][0]["action"], "Submit transcript")
-        self.assertEqual(self.calls, ["labels", "messages", "a"])
+        self.assertEqual(self.calls, ["profile", "labels", "messages", "a"])
         self.assertTrue((await self.post("source")).json()["quote"].startswith("Please submit"))
         self.changed = True
         self.assertEqual((await self.post("check", label="L")).status_code, 400)
@@ -193,7 +270,7 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         await self.post("labels")
         with patch.object(Gmail, "ids", side_effect=lambda *_: (self.pilot.reset(), ["a"])[1]):
             self.assertEqual((await self.post("check", label="L")).status_code, 400)
-        self.assertEqual(self.calls, ["labels"])
+        self.assertEqual(self.calls, ["profile", "labels"])
         self.assertIsNone(self.pilot.preview)
 
     async def test_compare_same_snapshot_no_double_count_on_failure(self):
@@ -222,7 +299,7 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(Gmail, "ids", return_value=list("abcdef")), patch("gmail_reader.model_info") as info:
             self.assertEqual((await self.post("compare", label="L")).status_code, 400)
             info.assert_not_called()
-            self.assertEqual(self.calls, ["labels"])
+            self.assertEqual(self.calls, ["profile", "labels"])
 
     def test_live_evidence_and_local_aliases(self):
         thread = dict(messages=[dict(id="private-id", received_at="2026-01-01T12:00:00+00:00",

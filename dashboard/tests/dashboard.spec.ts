@@ -108,7 +108,7 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
   await button(page, 'Compare locally').click()
   await expect(page.getByText('Rules · 0 proposals')).toBeVisible()
   await expect(page.getByText('Gemma · 1 proposal')).toBeVisible()
-  await expect(page.getByText('Gemma · 1 group · 0 completed')).toBeVisible()
+  await expect(page.getByText('Gemma · 1 group · 0 completions inferred from mail')).toBeVisible()
   await expect(page.getByText('Likely booked')).toBeVisible()
   await button(page, 'Later evidence').click()
   await expect(dialog(page)).toContainText('Interview details at 2:30 PM')
@@ -118,6 +118,68 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
   await expect(dialog(page)).toContainText('Evidence row 1')
   await expect(dialog(page)).toContainText('Invitation expires in two days')
   expect(calls.filter((x) => x !== 'status')).toEqual(['compare', 'receipt', 'source'])
+})
+
+test('manage a saved task offline across reloads and forget it', async ({ page }) => {
+  const task = {
+    id: 't',
+    revision: 1,
+    title: 'Send records',
+    action: 'Submit transcript',
+    state: 'active',
+    due: null as string | null,
+    wake: null as string | null,
+  }
+  let forgotten = false
+  await page.route('**/api/inbox', async (route) => {
+    const data = route.request().postDataJSON()
+    if (data.action !== 'status') {
+      expect(data.task_id).toBe(task.id)
+      expect(data.revision).toBe(task.revision)
+      task.revision++
+      if (data.action === 'edit') {
+        task.title = data.title
+        task.due = data.due
+      }
+      if (data.action === 'snooze') task.wake = data.wake
+      if (data.action === 'restore') {
+        task.state = 'active'
+        task.wake = null
+      }
+      if (data.action === 'complete') task.state = 'done'
+      if (data.action === 'forget') forgotten = true
+    }
+    await route.fulfill({
+      json: {
+        configured: false,
+        connected: false,
+        labels: {},
+        version: 1,
+        preview: null,
+        tasks: forgotten ? [] : [task],
+      },
+    })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#inbox')
+  await page.reload()
+  await button(page, 'Edit').click()
+  await page.getByLabel('Task title').fill('Send revised records')
+  await button(page, 'Save changes').click()
+  await expect(page.getByText('Send revised records')).toBeVisible()
+  await button(page, 'Snooze').click()
+  await button(page, 'Snooze task').click()
+  await button(page, 'Wake now').click()
+  await button(page, 'Done').click()
+  await expect(page.getByText('Completed and dismissed (1)')).toBeVisible()
+  await page.reload()
+  await page.getByText('Completed and dismissed (1)').click()
+  await button(page, 'Reopen').click()
+  await expect(button(page, 'Done')).toBeVisible()
+  await button(page, 'Forget').click()
+  await button(page, 'Forget task').click()
+  await expect(page.getByText('Send revised records')).toHaveCount(0)
+  expect(forgotten).toBeTruthy()
 })
 
 test('correct a vague time, verify replacement check, reload and complete', async ({ page }) => {
