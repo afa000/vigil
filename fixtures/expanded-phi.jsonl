@@ -1,0 +1,111 @@
+{"model": "phi4:14b", "digest": "ac896e5b8b34a1f4efa7b14d7520725140d5512484457fab45d2a4ea14c69dba", "ollama": "0.40.7", "python": "3.14.6", "options": {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_predict": 512}, "check_at": "2027-02-09T17:00:00-05:00", "threads_sha256": "40aa097c2058156dc3782f1f0ebbdc78de841cb973d0b618b067e036b6abc14c", "prompt_sha256": "f25a66054bdfc238130a32596523d455043c0547049399689b45ef7f0029c372", "loaded_bytes": 9755657501, "gpu_bytes": 9755657501}
+{"id": "x001", "ms": 627.6809, "tokens_in": 216, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x002", "ms": 592.9485, "tokens_in": 215, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x003", "ms": 581.4362, "tokens_in": 218, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x004", "ms": 606.4062, "tokens_in": 213, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x005", "ms": 593.5701, "tokens_in": 212, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x006", "ms": 569.5476, "tokens_in": 213, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x007", "ms": 567.3952, "tokens_in": 222, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x008", "ms": 610.4207, "tokens_in": 214, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x009", "ms": 580.7262, "tokens_in": 217, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x010", "ms": 568.3469, "tokens_in": 214, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x011", "ms": 566.5634, "tokens_in": 218, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x012", "ms": 555.4073, "tokens_in": 212, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x013", "ms": 593.2194, "tokens_in": 221, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x014", "ms": 584.7894, "tokens_in": 220, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x015", "ms": 578.4353, "tokens_in": 218, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x016", "ms": 586.4347, "tokens_in": 217, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x017", "ms": 589.3034, "tokens_in": 221, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x018", "ms": 615.0626, "tokens_in": 221, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x019", "ms": 569.36, "tokens_in": 223, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x020", "ms": 563.9239, "tokens_in": 222, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x021", "ms": 787.066, "tokens_in": 217, "tokens_out": 36, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x022", "ms": 565.9377, "tokens_in": 221, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x023", "ms": 587.3468, "tokens_in": 219, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x024", "ms": 612.8784, "tokens_in": 221, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x025", "ms": 1008.0902, "tokens_in": 254, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}, {"line": 2, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x026", "ms": 1004.1328, "tokens_in": 259, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}, {"line": 2, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x027", "ms": 1300.1183, "tokens_in": 259, "tokens_out": 62, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}, {"line": 2, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x028", "ms": 993.482, "tokens_in": 259, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}, {"line": 2, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x029", "ms": 1000.6587, "tokens_in": 260, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}, {"line": 2, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x030", "ms": 686.0531, "tokens_in": 255, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x031", "ms": 1053.0601, "tokens_in": 258, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}, {"line": 2, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x032", "ms": 988.8146, "tokens_in": 259, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}, {"line": 2, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x033", "ms": 625.6681, "tokens_in": 255, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x034", "ms": 634.2373, "tokens_in": 261, "tokens_out": 26, "proposal": {"events": [{"line": 2, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x035", "ms": 1045.9678, "tokens_in": 246, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}, {"line": 2, "action": "confirm interview", "kind": "cancel"}]}, "review": null}
+{"id": "x036", "ms": 972.625, "tokens_in": 243, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}, {"line": 2, "action": "complete assessment", "kind": "cancel"}]}, "review": null}
+{"id": "x037", "ms": 966.5606, "tokens_in": 241, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}, {"line": 2, "action": "send references", "kind": "cancel"}]}, "review": null}
+{"id": "x038", "ms": 947.8086, "tokens_in": 244, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}, {"line": 2, "action": "upload portfolio", "kind": "cancel"}]}, "review": null}
+{"id": "x039", "ms": 948.3746, "tokens_in": 244, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}, {"line": 2, "action": "submit transcript", "kind": "cancel"}]}, "review": null}
+{"id": "x040", "ms": 988.5728, "tokens_in": 246, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}, {"line": 2, "action": "send availability", "kind": "cancel"}]}, "review": null}
+{"id": "x041", "ms": 960.8888, "tokens_in": 242, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}, {"line": 2, "action": "confirm interview", "kind": "cancel"}]}, "review": null}
+{"id": "x042", "ms": 991.7067, "tokens_in": 247, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}, {"line": 2, "action": "complete assessment", "kind": "cancel"}]}, "review": null}
+{"id": "x043", "ms": 1289.9976, "tokens_in": 252, "tokens_out": 62, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}, {"line": 2, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x044", "ms": 1023.6252, "tokens_in": 253, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}, {"line": 2, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x045", "ms": 1300.6202, "tokens_in": 253, "tokens_out": 62, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}, {"line": 2, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x046", "ms": 1311.5533, "tokens_in": 258, "tokens_out": 62, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}, {"line": 2, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x047", "ms": 595.6405, "tokens_in": 243, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x048", "ms": 1312.7902, "tokens_in": 249, "tokens_out": 62, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}, {"line": 2, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x049", "ms": 1307.2036, "tokens_in": 256, "tokens_out": 62, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}, {"line": 2, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x050", "ms": 1858.1406, "tokens_in": 289, "tokens_out": 88, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}, {"line": 2, "action": "send availability", "kind": "request"}, {"line": 3, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x051", "ms": 806.7104, "tokens_in": 206, "tokens_out": 36, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x052", "ms": 598.1519, "tokens_in": 204, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x053", "ms": 600.1874, "tokens_in": 212, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x054", "ms": 585.3967, "tokens_in": 241, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x055", "ms": 741.7561, "tokens_in": 203, "tokens_out": 36, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x056", "ms": 574.5706, "tokens_in": 204, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x057", "ms": 565.8794, "tokens_in": 214, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x058", "ms": 566.5482, "tokens_in": 207, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x059", "ms": 562.3369, "tokens_in": 212, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x060", "ms": 572.4716, "tokens_in": 206, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x061", "ms": 570.0845, "tokens_in": 209, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x062", "ms": 601.1743, "tokens_in": 215, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x063", "ms": 565.3025, "tokens_in": 213, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x064", "ms": 604.098, "tokens_in": 208, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x065", "ms": 620.1482, "tokens_in": 243, "tokens_out": 26, "proposal": {"events": [{"line": 2, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x066", "ms": 568.864, "tokens_in": 212, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "complete assessment", "kind": "request"}]}, "review": null}
+{"id": "x067", "ms": 210.2481, "tokens_in": 203, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x068", "ms": 682.6583, "tokens_in": 245, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x069", "ms": 1121.1372, "tokens_in": 316, "tokens_out": 46, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}, {"line": 4, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x070", "ms": 713.0893, "tokens_in": 303, "tokens_out": 26, "proposal": {"events": [{"line": 4, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x071", "ms": 215.2027, "tokens_in": 210, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x072", "ms": 252.6939, "tokens_in": 228, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x073", "ms": 270.345, "tokens_in": 221, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x074", "ms": 214.3636, "tokens_in": 206, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x075", "ms": 205.0201, "tokens_in": 209, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x076", "ms": 193.3816, "tokens_in": 209, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x077", "ms": 238.1012, "tokens_in": 226, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x078", "ms": 246.9275, "tokens_in": 212, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x079", "ms": 238.208, "tokens_in": 207, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x080", "ms": 213.0102, "tokens_in": 206, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x081", "ms": 216.2373, "tokens_in": 207, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x082", "ms": 194.6342, "tokens_in": 202, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x083", "ms": 256.1678, "tokens_in": 205, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x084", "ms": 252.2585, "tokens_in": 221, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x085", "ms": 211.1067, "tokens_in": 209, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x086", "ms": 208.8434, "tokens_in": 219, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x087", "ms": 197.4619, "tokens_in": 221, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x088", "ms": 201.3528, "tokens_in": 223, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x089", "ms": 197.5615, "tokens_in": 217, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x090", "ms": 225.9202, "tokens_in": 219, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x091", "ms": 562.6809, "tokens_in": 222, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x092", "ms": 201.2564, "tokens_in": 224, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x093", "ms": 268.6254, "tokens_in": 220, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x094", "ms": 201.2095, "tokens_in": 207, "tokens_out": 5, "proposal": {"events": []}, "review": null}
+{"id": "x095", "ms": 226.4609, "tokens_in": 209, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x096", "ms": 269.568, "tokens_in": 221, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x097", "ms": 255.3941, "tokens_in": 219, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x098", "ms": 203.4832, "tokens_in": 209, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x099", "ms": 208.2491, "tokens_in": 221, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x100", "ms": 592.8117, "tokens_in": 223, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "confirm interview", "kind": "request"}]}, "review": null}
+{"id": "x101", "ms": 183.4117, "tokens_in": 207, "tokens_out": 5, "proposal": {"events": []}, "review": null}
+{"id": "x102", "ms": 213.0627, "tokens_in": 242, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x103", "ms": 234.0237, "tokens_in": 208, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x104", "ms": 620.6986, "tokens_in": 220, "tokens_out": 26, "proposal": {"events": [{"line": 1, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x105", "ms": 592.3182, "tokens_in": 244, "tokens_out": 26, "proposal": {"events": [{"line": 2, "action": "send availability", "kind": "request"}]}, "review": null}
+{"id": "x106", "ms": 618.1743, "tokens_in": 244, "tokens_out": 26, "proposal": {"events": [{"line": 2, "action": "send references", "kind": "request"}]}, "review": null}
+{"id": "x107", "ms": 632.4359, "tokens_in": 252, "tokens_out": 26, "proposal": {"events": [{"line": 2, "action": "upload portfolio", "kind": "request"}]}, "review": null}
+{"id": "x108", "ms": 596.3423, "tokens_in": 242, "tokens_out": 26, "proposal": {"events": [{"line": 2, "action": "submit transcript", "kind": "request"}]}, "review": null}
+{"id": "x109", "ms": 220.7797, "tokens_in": 215, "tokens_out": 6, "proposal": {"events": []}, "review": null}
+{"id": "x110", "ms": 161.6711, "tokens_in": 207, "tokens_out": 5, "proposal": {"events": []}, "review": null}

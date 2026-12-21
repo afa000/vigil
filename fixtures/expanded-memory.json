@@ -1,0 +1,37 @@
+{
+  "qwen3:14b": {
+    "samples": 19,
+    "max_dedicated_bytes": 10198405120,
+    "pass": "first"
+  },
+  "ministral-3:14b": {
+    "samples": 20,
+    "max_dedicated_bytes": 10325147648,
+    "pass": "first"
+  },
+  "phi4:14b": {
+    "samples": 16,
+    "max_dedicated_bytes": 10293825536,
+    "pass": "first"
+  },
+  "hf.co/numind/NuExtract-2.0-8B-GGUF:Q4_K_M": {
+    "samples": 10,
+    "max_dedicated_bytes": 7240802304,
+    "pass": "first"
+  },
+  "qwen3.5:9b": {
+    "samples": 20,
+    "max_dedicated_bytes": 7229071360,
+    "pass": "first"
+  },
+  "ministral-3:8b": {
+    "samples": 13,
+    "max_dedicated_bytes": 7237263360,
+    "pass": "first"
+  },
+  "gemma4:12b": {
+    "samples": 19,
+    "max_dedicated_bytes": 9594462208,
+    "pass": "repeat"
+  }
+}
