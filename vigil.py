@@ -37,14 +37,22 @@ class Policy:
         self.alerted: set[tuple[str, datetime]] = set()
 
     def decide(self, item: Commitment, ctx: Context) -> tuple[Decision, str]:
+        key = (item.key, item.due)
+        result = self.evaluate(item, ctx, already_alerted=key in self.alerted)
+        if result[0] == Decision.ALERT:
+            self.alerted.add(key)
+        return result
+
+    @staticmethod
+    def evaluate(item: Commitment, ctx: Context, *, already_alerted: bool) -> tuple[Decision, str]:
+        """Evaluate without recording delivery. The caller owns alert history."""
         if item.done:
             return Decision.SILENT, "Completed"
         if item.due is None:
             return Decision.REVIEW, "No confirmed time. Keep in the review queue."
         if item.due <= ctx.now:
             return Decision.REVIEW, "Deadline reached. Check status before rescheduling."
-        key = (item.key, item.due)
-        if key in self.alerted:
+        if already_alerted:
             return Decision.SILENT, "Already alerted for this deadline"
         remind_at = item.due - ctx.lead
         if ctx.focus_until and ctx.focus_until > ctx.now:
@@ -55,7 +63,6 @@ class Policy:
                 return Decision.HOLD, f"Recheck at {recheck:%H:%M %z}"
         if remind_at > ctx.now:
             return Decision.DIGEST, "Outside the reminder window"
-        self.alerted.add(key)
         local_due = item.due.astimezone(ctx.now.tzinfo)
         return Decision.ALERT, f"Due at {local_due:%H:%M %z} within the reminder window"
 
