@@ -3,11 +3,10 @@
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
 from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from inbox import Event, REQUESTS, deadline, extract
+from inbox import Event, REQUESTS, deadline, extract, unique_messages
 
 MODEL = "gemma4:12b"
 NUEXTRACT = "hf.co/numind/NuExtract-2.0-8B-GGUF:Q4_K_M"
@@ -82,15 +81,12 @@ def model_info(model=MODEL):
 
 def evidence(thread):
     lines = []
-    seen = set()
-    for message in sorted(thread["messages"], key=lambda m: datetime.fromisoformat(m["received_at"])):
-        if message["id"] in seen:
-            continue
-        seen.add(message["id"])
+    for message, received_at in unique_messages(thread):
         for raw in message["body"].splitlines():
             line = raw.strip()
             if line and not line.startswith(">"):
-                lines.append({"line": len(lines) + 1, "source": message["id"], "text": line})
+                lines.append({"line": len(lines) + 1, "source": message["id"], "text": line,
+                              "received_at": received_at})
     return lines
 
 
@@ -123,7 +119,7 @@ def validate(lines, proposal):
         elif kind == "request":
             change = "update" if action in active else "open"
             active.add(action)
-            due = deadline(quote)
+            due = deadline(quote, source["received_at"])
         else:
             raise ValueError("unknown kind")
         result.append(Event(source["source"], action, change, due, quote))
@@ -134,7 +130,9 @@ def propose(thread, api=local_api, *, model=MODEL, system=EXPLICIT_SYSTEM):
     if model not in LOCAL_MODELS:
         raise ValueError("Unsupported local model")
     lines = evidence(thread)
-    content = json.dumps(lines, ensure_ascii=False)
+    # Keep receipt timestamps local and the original benchmark prompts unchanged.
+    visible = [{key: line[key] for key in ("line", "source", "text")} for line in lines]
+    content = json.dumps(visible, ensure_ascii=False)
     if model == NUEXTRACT:
         # NuMind's GGUF uses an explicit extraction template before the input.
         content = "# Template:\n" + json.dumps(NU_TEMPLATE, indent=4) + "\n" + content

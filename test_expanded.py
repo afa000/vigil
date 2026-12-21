@@ -10,7 +10,7 @@ from benchmark import FIXTURES, load
 from evaluate_inbox import collect
 from inbox_report import RUNS, evaluate, read_run
 from model_benchmark import AT, digest
-from model_inbox import LOCAL_MODELS, MODEL, NUEXTRACT, NU_TEMPLATE, Result, evidence, propose
+from model_inbox import LOCAL_MODELS, MODEL, NUEXTRACT, NU_TEMPLATE, Result, propose
 
 
 class ExpandedTests(unittest.TestCase):
@@ -38,7 +38,8 @@ class ExpandedTests(unittest.TestCase):
         def api(path, data):
             self.assertEqual(path, "chat")
             content = data["messages"][1]["content"]
-            expected = json.dumps(evidence(thread), ensure_ascii=False)
+            expected = json.dumps([{"line": i, "source": m["id"], "text": m["body"]}
+                                   for i, m in enumerate(thread["messages"], 1)], ensure_ascii=False)
             if data["model"] == NUEXTRACT:
                 expected = "# Template:\n" + json.dumps(NU_TEMPLATE, indent=4) + "\n" + expected
             self.assertEqual(content, expected)
@@ -64,7 +65,7 @@ class ExpandedTests(unittest.TestCase):
         result = evaluate(self.threads, self.labels, records)
         self.assertEqual(result["details"]["x042"]["extra_alerts"], ["complete assessment"])
         self.assertEqual(result["details"]["x029"]["extra_alerts"], ["confirm interview"])
-        self.assertEqual(result["details"]["x062"]["missed_alerts"], ["confirm interview"])
+        self.assertEqual(result["details"]["x062"]["predicted"], {"confirm interview": "ALERT"})
 
     def test_incomplete_duplicate_and_changed_inputs_rejected(self):
         header = json.dumps(self.header) + "\n"
@@ -94,11 +95,13 @@ class ExpandedTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), "saved")
 
     def test_repeat_pass_agrees_on_all_gemma_proposals_and_review_flags(self):
-        header, repeat = read_run(FIXTURES / "expanded-gemma-repeat.jsonl", self.threads)
-        self.assertEqual(header["digest"], self.header["digest"])
-        for key, row in self.rows.items():
-            self.assertEqual(row["proposal"], repeat[key]["proposal"], key)
-            self.assertEqual(row["review"], repeat[key]["review"], key)
+        for run in ("expanded-gemma-repeat.jsonl", "expanded-gemma-deadlines.jsonl"):
+            with self.subTest(run=run):
+                header, repeat = read_run(FIXTURES / run, self.threads)
+                self.assertEqual(header["digest"], self.header["digest"])
+                for key, row in self.rows.items():
+                    self.assertEqual(row["proposal"], repeat[key]["proposal"], key)
+                    self.assertEqual(row["review"], repeat[key]["review"], key)
 
     def test_offline_replay(self):
         scores = {"rules": evaluate(self.threads, self.labels)}
@@ -114,9 +117,14 @@ class ExpandedTests(unittest.TestCase):
             self.assertEqual(len(result["categories"]), 13)
             self.assertEqual(sum(c["correct"] for c in result["categories"].values()),
                              result["exact_threads"], name)
-        self.assertEqual(scores["rules"]["exact_threads"], 66)
-        self.assertEqual(scores[MODEL]["exact_threads"], 101)
-        self.assertEqual(scores[MODEL]["missed_alerts"], 4)
+            self.assertEqual(result["unsupported_times"], 0, name)
+            expected = 4 if name == "rules" else 6
+            self.assertEqual(result["categories"]["time-formats"]["correct"], expected, name)
+        self.assertEqual(scores["rules"]["exact_threads"], 70)
+        self.assertEqual(scores[MODEL]["exact_threads"], 107)
+        self.assertEqual(scores[MODEL]["correct_times"], 81)
+        self.assertEqual(scores[MODEL]["misses"], ["x029", "x042", "x091"])
+        self.assertEqual(scores[MODEL]["missed_alerts"], 0)
         self.assertEqual(scores[MODEL]["extra_alerts"], 2)
         self.assertEqual(scores["qwen3:14b"]["matched_tasks"], 80)
         self.assertEqual(scores["qwen3:14b"]["predicted_tasks"], 106)

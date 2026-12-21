@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
-from benchmark import FIXTURES, load
+from benchmark import FIXTURES, answer_key, load
 from model_benchmark import (SNAPSHOT, capture, decisions, digest, main, report, restore,
                              saved_comparisons, summarize)
 from model_inbox import (EXPLICIT_SYSTEM, LOCAL_MODELS, MODEL, OPTIONS, SCHEMA, SYSTEM,
@@ -114,9 +114,9 @@ class ComparisonTests(unittest.TestCase):
                   for dataset, prompt, model, counts in saved_comparisons()}
         self.assertEqual(len(scores), 9)
         for model, original, explicit, selection in [
-            ("qwen3.5:9b", 15, 18, 11),
-            ("gemma4:12b", 16, 19, 11),
-            ("ministral-3:8b", 10, 16, 8),
+            ("qwen3.5:9b", 16, 19, 11),
+            ("gemma4:12b", 16, 20, 11),
+            ("ministral-3:8b", 10, 17, 8),
         ]:
             self.assertEqual(scores["heldout", "original", model], original)
             self.assertEqual(scores["heldout", "explicit", model], explicit)
@@ -148,6 +148,12 @@ class ComparisonTests(unittest.TestCase):
             if model["review"]:
                 with self.assertRaises(ValueError):
                     validate(lines, model["proposal"])
+            elif key == "h17":
+                # The historical snapshot predates numeric date support.
+                self.assertIsNone(restore(model)[0].due)
+                events = validate(lines, model["proposal"])
+                self.assertEqual(events, answer_key(self.threads[key], self.labels[key]))
+                self.assertEqual(decisions(key, events), {"complete assessment": "ALERT"})
             else:
                 self.assertEqual(validate(lines, model["proposal"]), restore(model))
         for name, expected in (("rules", (11, 10, 14)), ("model", (12, 11, 15))):

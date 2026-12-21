@@ -25,19 +25,19 @@ The commands above use fictional data and saved predictions. No model installati
 
 ## Comparing seven local models on 134 emails
 
-**Gemma 4 12B remains the default for live experiments.** It matched 101 of 110 fictional threads exactly. At a single simulated check, it missed 4 of 38 expected alerts and added 2 unnecessary ones. The rules alone missed 19 and added 8. The scheduler still uses rules. No model writes to SQLite.
+**Gemma 4 12B remains the default for live experiments.** With the updated date parser, it matched 107 of 110 fictional threads exactly. At a single simulated check, it caught all 38 expected alerts and added 2 unnecessary ones. The rules alone missed 16 and added 8. The scheduler still uses rules. No model writes to SQLite.
 
-Run `python inbox_report.py --case x029` to see a missed deadline extension. Then inspect `x062` to see how even a correct model proposal can lead to a missed alert. The [expanded evaluation](EVALUATION.md) covers the seven runs, scoring, hardware, limitations and live replay instructions.
+Run `python inbox_report.py --case x062` to see a 24-hour deadline that now triggers an alert. Compare `x055` for an ambiguous date that still needs review and `x029` for a missed extension. The [expanded evaluation](EVALUATION.md) covers the seven runs, scoring, hardware, limitations and live replay instructions.
 
 ## Earlier three-model comparison
 
-Each model received the same numbered evidence lines and response schema. A second prompt added the six allowed action names to the instructions.
+Each model received the same numbered evidence lines and response schema. A second prompt added the six allowed action names to the instructions. The scores below replay the earlier proposals with the current date parser.
 
 | Model | Original prompt, 20 threads | Explicit actions, same 20 | Explicit actions, 12 fresh threads | Extra tasks on fresh set | Median on fresh set |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Gemma 4 12B | 16/20 | 19/20 | 11/12 | 0 | 737 ms |
-| Qwen 3.5 9B | 15/20 | 18/20 | 11/12 | 0 | 723 ms |
-| Ministral 3 8B | 10/20 | 16/20 | 8/12 | 2 | 438 ms |
+| Gemma 4 12B | 16/20 | 20/20 | 11/12 | 0 | 737 ms |
+| Qwen 3.5 9B | 16/20 | 19/20 | 11/12 | 0 | 723 ms |
+| Ministral 3 8B | 10/20 | 17/20 | 8/12 | 2 | 438 ms |
 
 Each fraction counts exact threads, including evidence, changes and deadlines. Gemma handled one more of the original examples than Qwen and matched its score on the [fresh set](fixtures/selection-inbox.jsonl). Both flagged v08 for review when the recruiter withdrew a request with no earlier matching task in the thread. Ministral was faster but proposed work in response to an embedded instruction and a sender's own promise.
 
@@ -47,7 +47,7 @@ Run `python model_benchmark.py --compare` to revalidate [saved proposals](fixtur
 
 A recruiter asks for availability by 5:45 PM, then changes the deadline to 7 PM. At 5 PM the rules would interrupt the applicant. The model picked up the correction and the same policy chose the next briefing. Run `python model_benchmark.py --inspect h16` to see the two messages and the evidence behind each outcome.
 
-The original saved run remains available with `python model_benchmark.py`. Its prompt relied on the output schema alone to list valid actions.
+The original saved run remains available with `python model_benchmark.py`. It preserves decisions from the old date parser. Its prompt relied on the output schema alone to list valid actions.
 
 | Measure on 20 fictional threads | Rules | Qwen 3.5 9B with validation |
 | --- | ---: | ---: |
@@ -125,24 +125,30 @@ The [recovery tests](test_reminders.py) cover separate processes, interrupted wr
 
 `python benchmark.py` compares [rule-based extraction](inbox.py) from [12 fictional threads](fixtures/inbox.jsonl) with [separate labels](fixtures/labels.jsonl). Each result shows the predicted event, expected event, supporting line and any errors. Use `python benchmark.py --json` to reproduce the [saved results](fixtures/baseline.json).
 
-| Development measure | Rules v1 | How to read it |
+| Development measure | Current rules | How to read it |
 | --- | --- | --- |
 | Task precision | 9/9 | Correct new tasks out of proposed new tasks |
 | Task recall | 9/10 | Correct new tasks out of labeled new tasks |
-| Explicit deadlines | 7/9 | Correct UTC instants out of all explicit deadline events, including the extension and missed requests |
-| Exact threads | 10/12 | All events, changes, timestamps and source quotes match, with no extras |
+| Explicit deadlines | 8/9 | Correct UTC instants out of all explicit deadline events, including the extension and missed requests |
+| Exact threads | 11/12 | All events, changes, timestamps and source quotes match, with no extras |
 
 Within a thread, [the scorer](benchmark.py) matches each event once by message ID, owner and action. Only openings count as new tasks. The two uncertain requests produced no invented times. These are development examples written alongside the rules. They cannot estimate performance on unseen mail.
 
 ### Follow a failure into the reminder policy
 
-`python replay.py` runs [17 checks](fixtures/replay.jsonl) across nine threads. Each check rebuilds the active tasks using only messages received by that time. The two expected mismatches illustrate different risks.
+`python replay.py` runs [17 checks](fixtures/replay.jsonl) across nine threads. Each check rebuilds the active tasks using only messages received by that time. One mismatch remains.
 
 - **t04** asks “Would you be able to send your availability…?” The rules recognize direct requests and miss the whole task. No reminder appears.
-- **t10** asks for two things. The portfolio task is recognized, but the parser cannot read `2027-01-15 02:15 UTC`. The task goes to review instead of alerting.
+- **t10** asks for two things. The portfolio deadline of `2027-01-15 02:15 UTC` resolves to 21:15 EST the previous day. At 20:30 EST the policy alerts.
 - **t07** shows a successful update. At 19:30 a new message extends the assessment. At 19:45 the old warning stays quiet. The new warning appears at 21:30.
 
-The rule set assumes one task per action type per thread and one request per line. It recognizes a small set of English requests, month-name dates, 12-hour times and explicit EST, PST or UTC offsets. It does not infer regional time zones. Message IDs suppress repeated delivery. A recognized new request for the same action replaces the earlier version. No external actions are available to message text.
+The rule set assumes one task per action type per thread and one request per line. Message IDs suppress repeated delivery. A recognized new request for the same action replaces the earlier version. No external actions are available to message text.
+
+### Deadline formats
+
+The rules and model validator share [one parser](inbox.py). After “by” or “due” it recognizes full English month names with a year, `YYYY-MM-DD`, “today” and “tomorrow.” It accepts 12-hour times with AM or PM and two-digit 24-hour times with minutes. Each deadline requires UTC, EST or PST. These are fixed offsets with no daylight saving adjustment.
+
+For relative days, Vigil converts the source email’s receipt time into the stated zone before applying the day change. Replaying a thread after midnight preserves the original interpretation. Missing zones, invalid dates and competing times go to review. Existing SQLite revisions keep their stored times when the same message is imported again.
 
 ## One evening in focus mode
 
