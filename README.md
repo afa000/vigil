@@ -40,6 +40,18 @@ The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, or
 
 The pilot uses a real clock outside focus. It never sends mail, schedules alerts or writes messages to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The server holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
 
+### Keep your decisions across restarts
+
+In **Live inbox**, choose **Save task** or **Dismiss** on a reconciled group. Scanning alone saves nothing. A save uses the action name and parsed deadline. Estimated times stay in review. Use **Edit** for a more useful title or a corrected local deadline. **Snooze** hides a task from the active list until a future time before its deadline. No notification is scheduled.
+
+**Done** and **Dismiss** move tasks into **Completed and dismissed**. **Reopen** returns them to the active list. **Forget** removes a local decision and its source links after confirmation. A future scan can propose it again. Clear preview, disconnect and demo reset leave saved decisions intact.
+
+The [local store](saved_tasks.py) is a separate, unencrypted SQLite file beside the desktop client, at `%LOCALAPPDATA%\Vigil\tasks.sqlite3` on Windows. Anyone with access to this local dashboard can see and edit the shared task list even while signed out. Use a trusted single-user machine. The temporary server uses disposable storage.
+
+Vigil stores titles, action categories, states, UTC times, revisions, random task IDs and hashed source links. Loading labels also requests the Gmail profile address to distinguish accounts. A link matches an account, message and action across extraction methods. No raw Gmail IDs, sender addresses, email bodies or credentials are copied into the task database. Custom titles are stored as typed.
+
+Repeated checks preserve corrections. Conflicting edits from stale tabs require a refresh. A partial source match prompts review. A new message with no matching source can produce a new suggestion even in a familiar thread. Completion inferred from email never overwrites a saved decision.
+
 ### Reconcile repeated requests and follow-ups
 
 **Reconciled tasks** groups related requests separately for rules and Gemma. Use the source buttons to compare the original requests. **Later evidence** fetches the line behind a possible status change. The original proposal list remains available below the groups.
