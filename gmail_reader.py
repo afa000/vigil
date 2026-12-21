@@ -2,6 +2,7 @@
 import base64
 import json
 import re
+from time import perf_counter
 from collections import defaultdict
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -9,6 +10,7 @@ from html.parser import HTMLParser
 import httpx
 
 from inbox import extract
+from model_inbox import MODEL, model_info, propose
 from vigil import Commitment, Context, Policy
 
 ROOT = "https://gmail.googleapis.com/gmail/v1/users/me/"
@@ -139,22 +141,34 @@ class Gmail:
                                   "body": body(data["payload"])}
 
 
-def scan(gmail, label, days, now, check):
+def scan(gmail, label, days, now, check, *, compare=False):
     """Rebuild a complete selection before replacing the previous preview."""
     grouped = defaultdict(list)
     ids = gmail.ids(label, days)
+    if compare and len(ids) > 5:
+        raise InboxError("Local comparison supports up to five messages. Narrow the selection.")
+    if compare and ids:
+        try:
+            model_info()
+        except Exception:
+            raise InboxError("Start Ollama with gemma4:12b installed or use Check messages for rules.") from None
     for mid in ids:
         check()
         thread, message = gmail.message(mid, label)
         grouped[thread].append(message)
     items = []
-    for key, messages in grouped.items():
-        events = extract({"messages": messages})
+    failures = 0
+    elapsed = 0.0
+
+    def append_rows(key, messages, events, method, number, failed=False):
+        start = len(items)
         latest = {e.action: e for e in events}
         incomplete = any(not m["body"] for m in messages)
         if not latest or incomplete:
             source = next((m["id"] for m in messages if not m["body"]), messages[0]["id"])
             reason = "No readable inline text" if incomplete else "No direct request recognized"
+            if failed:
+                reason = "Model unavailable, input too long or evidence invalid. Review the original."
             items.append(dict(action="Check original message", source=source, due=None,
                               outcome="REVIEW", reason=reason))
         for action, event in latest.items():
@@ -171,6 +185,25 @@ def scan(gmail, label, days, now, check):
                                         for i, line in enumerate(m["body"].splitlines()) if line == event.quote),
                               due=event.due.isoformat() if event.due else None,
                               outcome=outcome, reason=reason))
-    items.sort(key=lambda item: (item["due"] is None, item["due"] or ""))
+        if compare:
+            for item in items[start:]:
+                item.update(method=method, thread=number, failed=failed, task="line" in item)
+
+    for number, (key, messages) in enumerate(grouped.items(), 1):
+        thread = {"messages": messages}
+        append_rows(key, messages, extract(thread), "rules", number)
+        if compare:
+            check()
+            started = perf_counter()
+            result = propose(thread, live=True)
+            elapsed += perf_counter() - started
+            check()
+            # The benchmark adapter returns rule events on failure. Never score those as model output.
+            failed = result.review is not None
+            failures += int(failed)
+            append_rows(key, messages, [] if failed else result.events, "model", number, failed)
+    if not compare:
+        items.sort(key=lambda item: (item["due"] is None, item["due"] or ""))
     return {"count": len(ids), "threads": len(grouped), "label": label, "days": days,
-            "checked": now.isoformat(), "items": items}
+            "checked": now.isoformat(), "items": items,
+            "comparison": dict(model=MODEL, failed=failures, seconds=round(elapsed, 2)) if compare else None}

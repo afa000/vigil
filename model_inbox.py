@@ -1,7 +1,8 @@
-"""Local, read-only model extraction. Only the fictional benchmark calls this adapter."""
+"""Local, read-only extraction for the benchmark and opt-in Gmail comparison."""
 
 import json
 import re
+from copy import deepcopy
 from dataclasses import dataclass
 from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -90,7 +91,18 @@ def evidence(thread):
     return lines
 
 
-def validate(lines, proposal):
+LIVE_ANCHORS = {**ANCHORS, "schedule interview": r"\binterview\b"}
+LIVE_SCHEMA = deepcopy(SCHEMA)
+LIVE_SCHEMA["properties"]["events"]["items"]["properties"]["action"]["enum"] = list(LIVE_ANCHORS)
+LIVE_SYSTEM = SYSTEM + """
+Use schedule interview for booking a new interview and confirm interview for an existing slot.
+Reminders to complete an assessment count unless already completed. Do not infer a new
+request from a completion notice. Choose just one evidence line per distinct request,
+containing the action noun. Ignore tracking links and footers.
+Allowed actions: """ + ", ".join(LIVE_ANCHORS) + "."
+
+
+def validate(lines, proposal, *, anchors=ANCHORS):
     """Resolve exact quotes locally. Never accept model-provided timestamps or IDs."""
     if not isinstance(proposal, dict) or set(proposal) != {"events"}:
         raise ValueError("invalid response")
@@ -109,7 +121,7 @@ def validate(lines, proposal):
         previous = number
         source = lines[number - 1]
         quote = source["text"]
-        if not isinstance(action, str) or action not in ANCHORS or not re.search(ANCHORS[action], quote, re.I):
+        if not isinstance(action, str) or action not in anchors or not re.search(anchors[action], quote, re.I):
             raise ValueError("unsupported action")
         if kind == "cancel":
             if action not in active or not re.search(r"\b(cancel(?:l)?ed|withdrawn|no longer)\b", quote, re.I):
@@ -126,31 +138,44 @@ def validate(lines, proposal):
     return result
 
 
-def propose(thread, api=local_api, *, model=MODEL, system=EXPLICIT_SYSTEM):
+def propose(thread, api=local_api, *, model=MODEL, system=EXPLICIT_SYSTEM, live=False):
     if model not in LOCAL_MODELS:
         raise ValueError("Unsupported local model")
     lines = evidence(thread)
     # Keep receipt timestamps local and the original benchmark prompts unchanged.
-    visible = [{key: line[key] for key in ("line", "source", "text")} for line in lines]
+    if live:
+        if model != MODEL:
+            raise ValueError("The live pilot uses only the configured local model")
+        system = LIVE_SYSTEM
+        aliases = {}
+        visible = [dict(line=row["line"], source=aliases.setdefault(row["source"], len(aliases) + 1),
+                        text=re.sub(r"https?://\S+|\S+@\S+", "[redacted]", row["text"], flags=re.I))
+                   for row in lines]
+    else:
+        visible = [{key: line[key] for key in ("line", "source", "text")} for line in lines]
     content = json.dumps(visible, ensure_ascii=False)
+    if live and (not lines or len(content.encode()) > 12000):
+        return Result([], review="Input outside pilot limits")
     if model == NUEXTRACT:
         # NuMind's GGUF uses an explicit extraction template before the input.
         content = "# Template:\n" + json.dumps(NU_TEMPLATE, indent=4) + "\n" + content
     payload = {
         "model": model, "stream": False, "think": False, "options": OPTIONS,
-        "format": SCHEMA, "keep_alive": "5m",
+        "format": LIVE_SCHEMA if live else SCHEMA, "keep_alive": "1m" if live else "5m",
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": content}],
     }
     result = Result([])
     try:
+        if live:
+            payload["options"] = dict(OPTIONS, num_ctx=16384)
         response = api("chat", payload)
         result.tokens_in = response["prompt_eval_count"]
         result.tokens_out = response["eval_count"]
         if response.get("done_reason") != "stop" or response.get("model") != model:
             raise ValueError("incomplete or unexpected model response")
         result.proposal = json.loads(response["message"]["content"])
-        result.events = validate(lines, result.proposal)
+        result.events = validate(lines, result.proposal, anchors=LIVE_ANCHORS if live else ANCHORS)
     except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as exc:
         # Keep rule candidates available, even if empty. The review flag must
         # stay visible so a failed extraction never means "nothing to do".

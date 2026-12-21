@@ -47,7 +47,7 @@ def revoke(token):
 
 class LiveCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["status", "connect", "labels", "check", "source", "pause", "resume", "clear", "disconnect"]
+    action: Literal["status", "connect", "labels", "check", "compare", "source", "pause", "resume", "clear", "disconnect"]
     label: str = Field(default="", max_length=160)
     days: Literal[1, 7, 30] = 7
     index: int = Field(default=0, ge=0)
@@ -140,7 +140,8 @@ class Pilot:
             token = self.token
             if version != cmd.version:
                 raise InboxError("The session changed. Refresh the inbox.")
-            if cmd.action == "check" and cmd.label not in self.labels:
+            scanning = cmd.action in ("check", "compare")
+            if scanning and cmd.label not in self.labels:
                 raise InboxError("Select a custom Gmail label first.")
             if cmd.action == "source":
                 if not self.preview or cmd.index >= len(self.preview["items"]):
@@ -161,8 +162,9 @@ class Pilot:
             check()
             if cmd.action == "labels":
                 labels = gmail.labels()
-            elif cmd.action == "check":
-                result = scan(gmail, cmd.label, cmd.days, datetime.now(timezone.utc), check)
+            elif scanning:
+                result = scan(gmail, cmd.label, cmd.days, datetime.now(timezone.utc), check,
+                              compare=cmd.action == "compare")
             else:
                 _, message = gmail.message(item["source"], label)
                 quote = message["body"]
@@ -175,7 +177,7 @@ class Pilot:
             if cmd.action == "source":
                 return {"quote": quote[:450] or "No readable text. Check the message in Gmail.",
                         "received": message["received_at"]}
-            if cmd.action == "check":
+            if scanning:
                 self.preview = result
             else:
                 self.labels = labels

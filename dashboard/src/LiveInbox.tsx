@@ -17,7 +17,16 @@ import { Modal } from './ui'
 import Dusk from './Dusk'
 import './inbox.css'
 
-type Proposal = { action: string; outcome: string; reason: string; due: string | null }
+type Proposal = {
+  action: string
+  outcome: string
+  reason: string
+  due: string | null
+  method?: 'rules' | 'model'
+  thread?: number
+  failed?: boolean
+  task?: boolean
+}
 type Session = {
   connected: boolean
   configured: boolean
@@ -32,6 +41,7 @@ type Session = {
     count: number
     threads: number
     items: Proposal[]
+    comparison?: { model: string; seconds: number; failed: number } | null
   }
 }
 const verdict: Record<string, string> = {
@@ -66,8 +76,16 @@ export default function LiveInbox({ token }: { token: string }) {
   const [consent, setConsent] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const preview = session?.preview
+  const comparison = preview?.comparison
+  const [comparing, setComparing] = useState(false)
+  const taskSummary = (method: string) => {
+    const count =
+      preview?.items.filter((i) => i.method === method && i.task && i.outcome !== 'CANCELED').length ?? 0
+    return count + (count === 1 ? ' proposal' : ' proposals')
+  }
   async function act(action: string, index = 0) {
     setBusy(true)
+    setComparing(action === 'compare')
     if (action !== 'status') setError('')
     setMessage('')
     setConfirm('')
@@ -113,6 +131,7 @@ export default function LiveInbox({ token }: { token: string }) {
       setError(err instanceof Error ? err.message : 'Connection interrupted. Refresh your inbox.')
     } finally {
       setBusy(false)
+      setComparing(false)
     }
   }
   useEffect(() => {
@@ -230,8 +249,8 @@ export default function LiveInbox({ token }: { token: string }) {
             </p>
             <h3>Nothing sent or changed</h3>
             <p>
-              No model calls, email writes, background checks or notifications. The demo clock and its
-              database stay separate.
+              Check messages uses rules only. Local model comparison is optional. No email writes,
+              background checks or notifications. The demo database stays separate.
             </p>
             <h3>Clear or disconnect</h3>
             <p>
@@ -303,7 +322,23 @@ export default function LiveInbox({ token }: { token: string }) {
                 onClick={() => act('check')}
               >
                 <Eye />
-                {busy ? 'Working…' : 'Check messages'}
+                {busy && !comparing ? 'Working…' : 'Check messages'}
+              </button>
+            </div>
+            <div className="modelChoice">
+              <div>
+                <strong>Compare with Gemma 4 12B</strong>
+                <p>
+                  Send up to five messages to Ollama on this computer. Both methods read the same selection.
+                  Verify proposals against the source before acting.
+                </p>
+              </div>
+              <button
+                className="secondary"
+                disabled={busy || !label || session.paused}
+                onClick={() => act('compare')}
+              >
+                {comparing ? 'Comparing…' : 'Compare locally'}
               </button>
             </div>
             {loaded && !Object.keys(session.labels).length && (
@@ -314,7 +349,7 @@ export default function LiveInbox({ token }: { token: string }) {
             </small>
           </section>
           <section className="card inboxBox">
-            <h2>Reminder preview</h2>
+            <h2>{comparison ? 'Rules and local model' : 'Reminder preview'}</h2>
             {preview ? (
               <>
                 <p>
@@ -328,6 +363,16 @@ export default function LiveInbox({ token }: { token: string }) {
                 {preview.items.length === 0 && (
                   <p>No matching messages. Try another label or date range.</p>
                 )}
+                {comparison && (
+                  <div className="compareStats" role="status">
+                    <strong>Rules · {taskSummary('rules')}</strong>
+                    <strong>Gemma · {taskSummary('model')}</strong>
+                    <small>
+                      {comparison.model} · {comparison.seconds} s model time · {comparison.failed} of{' '}
+                      {preview.threads} threads failed
+                    </small>
+                  </div>
+                )}
                 {preview.items.map((item, index) => (
                   <button
                     className="task"
@@ -336,6 +381,12 @@ export default function LiveInbox({ token }: { token: string }) {
                     onClick={() => act('source', index)}
                   >
                     <span className="grow">
+                      {comparison && (
+                        <small className="method">
+                          Thread {item.thread} · {item.method === 'model' ? 'Gemma' : 'Rules'}
+                          {item.failed ? ' · Failed' : ''}
+                        </small>
+                      )}
                       <strong>{item.action}</strong>
                       <small>{item.due ? localTime(item.due) : item.reason}</small>
                     </span>

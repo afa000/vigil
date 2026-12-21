@@ -1,6 +1,31 @@
 .live .banner {
   margin: 0;
 }
+.modelChoice,
+.compareStats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 17px;
+  margin: 16px 0;
+  background: #f5f4ff;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.modelChoice > div {
+  flex: 1 1 270px;
+}
+.inboxBox .modelChoice p {
+  margin: 5px 0 0;
+}
+.compareStats small {
+  flex: 1 1 230px;
+}
+.inboxBox .task .method {
+  color: var(--purple);
+  font-weight: 700;
+}
 .inboxBox {
   padding: clamp(18px, 2.4vw, 32px);
   overflow-wrap: anywhere;
