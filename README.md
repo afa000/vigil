@@ -58,6 +58,17 @@ This is a task assistant with a fixed set of topics. The [local classifier](assi
 
 The last eight exchanges stay in the open view. **Clear chat**, leaving the view, reloading, changing tasks or replacing the preview clears the conversation. Vigil does not store a transcript. Keep Ollama local and prompt logging disabled. Avoid putting secrets in questions.
 
+### Use voice in Ask Vigil
+
+On Windows with the US English desktop speech recognizer and a local voice installed, open the loopback dashboard in Chrome. Start with an empty question.
+
+1. Press **Hold to talk** or focus it and hold Space or Enter. Allow microphone access if prompted. Hold again if you released while waiting.
+2. Wait for **Listening**, then say “What needs review?” Release to transcribe, or press Escape to discard. Capture ends after 12 seconds.
+3. Check the editable question, correct any mistakes and select **Send question**. Try “What about the second one?” as a follow-up.
+4. Choose **Read reply** to hear the latest answer summary. It can include private task details. **Stop speaking** or Escape ends playback.
+
+The [browser](dashboard/src/Voice.tsx) sends mono 16 kHz PCM to the loopback server. [Windows desktop speech](voice.py) uses a small phrase grammar alongside dictation. It processes audio and plain text through in-memory pipes and returns a transcript or WAV. Vigil saves no audio files. Only submitted questions enter the existing chat flow. There is no wake word or background listener. A blocked microphone, missing Windows speech support or an unclear result leaves typing available.
+
 ### Plan the day from saved tasks
 
 Open **Live inbox → Daily briefing**. With no active tasks, **See an example** previews a fictional plan without saving anything. Otherwise, select a title to jump to its saved task. Choose **Edit** to mark it important or estimate 1–1,440 minutes of work. These preferences live in the local task database. Changing an estimate keeps an existing snooze. Changing the deadline clears it.

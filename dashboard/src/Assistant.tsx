@@ -5,6 +5,7 @@ import type { Session } from './LiveInbox'
 import type { Saved } from './SavedTasks'
 import { labels, type Rating } from './preferences'
 import { Modal } from './ui'
+import { useVoice } from './Voice'
 
 type Turn = { question: string; response: Answer; topic: string; method: string }
 type Props = {
@@ -22,11 +23,13 @@ export default function Assistant({ session, token, busy, rate }: Props) {
   const request = useRef<AbortController | null>(null)
   const log = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
+  const voice = useVoice(token, busy || pending, draft, setDraft, last?.response.text)
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [turns, pending])
   function clear() {
+    voice.stop()
     request.current?.abort()
     setTurns([])
     setPending(false)
@@ -35,7 +38,8 @@ export default function Assistant({ session, token, busy, rate }: Props) {
   }
   async function ask(value: string) {
     const question = value.trim()
-    if (!question || pending || busy) return
+    if (!question || pending || busy || voice.capturing) return
+    voice.stop()
     const controller = new AbortController()
     request.current = controller
     setPending(true)
@@ -74,7 +78,7 @@ export default function Assistant({ session, token, busy, rate }: Props) {
           <MessagesSquare />
           Ask Vigil
         </h2>
-        {(last || pending || draft || issue) && (
+        {(last || pending || draft || issue || voice.capturing) && (
           <button className="link" onClick={clear}>
             Clear chat
           </button>
@@ -125,7 +129,12 @@ export default function Assistant({ session, token, busy, rate }: Props) {
           'What’s at risk?',
           session.preview ? 'What did my emails say?' : 'How does feedback affect my list?',
         ].map((q) => (
-          <button className="secondary" key={q} disabled={pending || busy} onClick={() => ask(q)}>
+          <button
+            className="secondary"
+            key={q}
+            disabled={pending || busy || voice.capturing}
+            onClick={() => ask(q)}
+          >
             {q}
           </button>
         ))}
@@ -141,14 +150,19 @@ export default function Assistant({ session, token, busy, rate }: Props) {
           autoComplete="off"
           maxLength={500}
           value={draft}
-          disabled={pending}
+          disabled={pending || voice.capturing}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="I have 30 minutes. Where should I start?"
         />
-        <button className="primary" aria-label="Send question" disabled={pending || busy || !draft.trim()}>
+        <button
+          className="primary"
+          aria-label="Send question"
+          disabled={pending || busy || voice.capturing || !draft.trim()}
+        >
           <Send />
         </button>
       </form>
+      {voice.controls}
       <small>
         Only your question and the previous topic go to local Gemma. Rules take over if unavailable. Chat
         stays in this view and clears on reload or when tasks or the preview change.
