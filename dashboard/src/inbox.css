@@ -1,6 +1,90 @@
 .live .banner {
   margin: 0;
 }
+.briefing ol {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.briefing li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 15px;
+  border-bottom: 1px solid #e4e6f0;
+}
+.briefing li:first-child {
+  background: #f5f4ff;
+  border-radius: 14px;
+  border: none;
+}
+.briefing .rank {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  width: 32px;
+  background: #eef0f7;
+  color: #495571;
+  font-weight: 700;
+  border-radius: 50%;
+}
+.briefing li:first-child .rank {
+  background: var(--purple);
+  color: white;
+}
+.briefing li small {
+  display: block;
+  margin-top: 4px;
+}
+.briefing .link {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.briefDue,
+.briefing summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: #5143a0;
+}
+.briefing summary {
+  cursor: pointer;
+  margin-top: 18px;
+}
+.briefReview .spread {
+  padding: 6px 0;
+}
+.briefing .timeConflict {
+  background: #fff2e1;
+  color: #844616;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.savedTasks .reconcileRow:focus {
+  outline: 2px solid var(--purple);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.savedTasks form .priorityFlag {
+  display: flex;
+  align-items: center;
+}
+.savedTasks form .priorityFlag input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--purple);
+}
+@media (max-width: 650px) {
+  .briefing li {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 12px 8px;
+  }
+  .briefDue {
+    grid-column: 2;
+  }
+}
 .savedTasks summary {
   cursor: pointer;
   color: var(--purple);
