@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { plan } from '../src/plan'
+import { preferences } from '../src/preferences'
 import type { Saved } from '../src/SavedTasks'
 
 const now = new Date(2030, 0, 1, 8).getTime()
@@ -14,6 +15,38 @@ const task = (id: string, due: number | null, minutes: number | null = null, imp
   important,
   wake: null,
   state: 'active',
+})
+
+test('two explicit ratings transfer to a new task of the same kind only', () => {
+  const history = [1, 2].map((i) => ({
+    ...task('old' + i, null),
+    action: 'paperwork',
+    state: 'done' as const,
+    feedback: 'now' as const,
+  }))
+  const newTask = { ...task('unseen', 240), action: 'paperwork' }
+  const other = task('other', 125)
+  const tasks = [other, newTask, ...history]
+  expect(preferences(history.slice(0, 1))(newTask).score).toBe(0)
+  expect(preferences(history)(newTask).score).toBe(0.25)
+  expect(preferences(history)(other).score).toBe(0)
+  expect(plan(tasks, now).upcoming[0].task.id).toBe('other')
+  expect(plan(tasks, now, true).upcoming[0].task.id).toBe('unseen')
+  expect(preferences([history[0], { ...history[1], feedback: 'incorrect' }])(newTask).score).toBe(0)
+  expect(preferences([history[0], { ...history[1], feedback: 'later' }])(newTask).score).toBe(0)
+})
+
+test('preferences preserve urgent order, importance and deadline feasibility', () => {
+  const tasks = [
+    { ...task('a', 20), feedback: 'irrelevant' as const },
+    { ...task('b', 40), feedback: 'now' as const },
+    task('c', 160, null, true),
+    { ...task('d', 130), feedback: 'now' as const },
+  ]
+  expect(plan(tasks, now, true).upcoming.map((r) => r.task.id)).toEqual(['a', 'b', 'c', 'd'])
+  const guarded = plan([task('short', 125, 10), { ...task('long', 300, 150), feedback: 'now' }], now, true)
+  expect(guarded.guarded).toBe(true)
+  expect(guarded.upcoming[0].task.id).toBe('short')
 })
 
 test('latest start leads in the next hour, then importance within a time band', () => {

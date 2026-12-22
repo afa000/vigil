@@ -180,6 +180,8 @@ export default function LiveInbox({ token }: { token: string }) {
       }
       setSession(body)
       if (action === 'renew' && !body.problem) setMessage('Gmail access renewed.')
+      if (action === 'rate')
+        setMessage(fields.feedback === 'clear' ? 'Feedback cleared.' : 'Feedback saved on this computer.')
       if (
         ['save', 'dismiss', 'edit', 'complete', 'restore', 'snooze', 'archive', 'forget'].includes(action)
       )
@@ -296,7 +298,15 @@ export default function LiveInbox({ token }: { token: string }) {
         </p>
       )}
       {!session && !error && <p>Checking connection…</p>}
-      {session && <Briefing tasks={session.tasks ?? []} />}
+      {session && (
+        <Briefing
+          tasks={session.tasks ?? []}
+          busy={busy}
+          rate={(task, feedback) =>
+            void act('rate', 0, { task_id: task.id, revision: task.revision, feedback })
+          }
+        />
+      )}
       {session?.problem && (
         <p className="warning" role="alert">
           {session.problem}

@@ -1,14 +1,18 @@
 import type { Saved } from './SavedTasks'
+import { preferences } from './preferences'
 
 const minute = 60000
 const day = (time: number) => new Date(time).toDateString()
 
-export function plan(tasks: Saved[], now: number) {
+export function plan(tasks: Saved[], now: number, personalized = false) {
+  const preference = preferences(tasks)
+  const comparePreferences = (a: Saved, b: Saved) =>
+    personalized ? preference(b).score - preference(a).score : 0
   const active = tasks.filter((t) => t.state === 'active')
   const awake = active.filter((t) => !t.wake || Date.parse(t.wake) <= now)
   const review = awake
     .filter((t) => !t.due || Date.parse(t.due) <= now)
-    .sort((a, b) => Number(!!b.important) - Number(!!a.important))
+    .sort((a, b) => Number(!!b.important) - Number(!!a.important) || comparePreferences(a, b))
   const upcoming = awake
     .filter((t) => t.due && Date.parse(t.due) > now)
     .map((task) => {
@@ -31,22 +35,32 @@ export function plan(tasks: Saved[], now: number) {
       conflictAt = due
     }
   }
-  upcoming.sort(
-    (a, b) =>
-      a.band - b.band ||
-      (a.band === 0 ? 0 : Number(!!b.task.important) - Number(!!a.task.important)) ||
-      a.start - b.start ||
-      a.due - b.due ||
-      a.task.id.localeCompare(b.task.id),
-  )
+  const order = (learn: boolean) =>
+    [...upcoming].sort(
+      (a, b) =>
+        a.band - b.band ||
+        (a.band === 0 ? 0 : Number(!!b.task.important) - Number(!!a.task.important)) ||
+        (!learn || a.band === 0 ? 0 : comparePreferences(a.task, b.task)) ||
+        a.start - b.start ||
+        a.due - b.due ||
+        a.task.id.localeCompare(b.task.id),
+    )
   // Only keep the preferred order if its worst delay is no larger than
   // the deadline-ordered baseline. No duration is inferred for unknown work.
-  let elapsed = 0
-  const protect = upcoming.some(({ task, due }) => {
-    elapsed += task.minutes ?? 0
-    return elapsed - Math.floor((due - now) / minute) > shortfall
-  })
-  const ranked = protect ? byDeadline : upcoming
+  function increasesDelay(rows: typeof upcoming) {
+    let elapsed = 0
+    return rows.some(({ task, due }) => {
+      elapsed += task.minutes ?? 0
+      return elapsed - Math.floor((due - now) / minute) > shortfall
+    })
+  }
+  // A preview cannot displace an urgent start by triggering (or removing)
+  // a switch to deadline order. Keep the safe baseline in either case.
+  const standard = order(false)
+  const protect = increasesDelay(standard)
+  const candidate = personalized ? order(true) : standard
+  const guarded = personalized && (protect || increasesDelay(candidate))
+  const ranked = protect ? byDeadline : guarded ? standard : candidate
   let work = 0
   let beginBy = Infinity
   for (const { task, due } of ranked) {
@@ -56,6 +70,7 @@ export function plan(tasks: Saved[], now: number) {
   return {
     upcoming: ranked,
     protect,
+    guarded,
     beginBy: ranked.length && ranked.every((r) => r.task.minutes) ? beginBy : null,
     review,
     shortfall,

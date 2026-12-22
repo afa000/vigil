@@ -53,7 +53,8 @@ class LiveCommand(BaseModel):
     action: Literal["status", "connect", "labels", "check", "compare", "source", "receipt", "pause",
                     "resume", "clear", "disconnect", "save", "dismiss", "edit", "complete", "restore",
                     "archive", "forget", "snooze", "watch", "unwatch", "monitor_start", "monitor_stop",
-                    "focus_on", "focus_off", "alerts_on", "alerts_off", "renew", "pin", "unpin"]
+                    "focus_on", "focus_off", "alerts_on", "alerts_off", "renew", "pin", "unpin", "rate"]
+    feedback: Literal["now", "later", "irrelevant", "incorrect", "clear"] | None = None
     remember: bool = False
     task_id: str = Field(default="", max_length=32)
     revision: int = Field(default=0, ge=0)
@@ -389,7 +390,7 @@ class Pilot:
                 return self.begin(str(request.base_url) + "oauth/gmail", response, cmd.remember)
             if cmd.action == "status":
                 return self.status()
-            if cmd.action in ("edit", "complete", "archive", "restore", "forget", "snooze"):
+            if cmd.action in ("edit", "complete", "archive", "restore", "forget", "snooze", "rate"):
                 self.tasks.change(cmd)
                 self.version += 1
                 return self.status()

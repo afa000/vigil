@@ -178,9 +178,53 @@ test('briefing example is read-only and mobile friendly', async ({ page }) => {
   await expect(brief).toContainText('earliest deadline first')
   await expect(brief).toContainText('No deadline')
   await brief.getByText('How Vigil ranks tasks').click()
+  await brief.getByLabel('Feedback for Update portfolio').selectOption('now')
+  await button(page, 'Preview my order').click()
+  await expect(brief).toContainText('From #2 to #1')
+  await expect(brief.getByRole('listitem').first()).toContainText('Confirm interview slot')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await button(page, 'Close example').click()
   await expect(brief).toContainText('No active tasks')
+  await button(page, 'See an example').click()
+  await expect(brief).toContainText('0 ratings')
+})
+
+test('rate, compare and remove feedback on a saved task', async ({ page }) => {
+  const tasks = ['Record A', 'Record B'].map((title, i) => ({
+    title,
+    id: String(i),
+    action: title,
+    revision: 1,
+    state: 'active',
+    due: null,
+    wake: null,
+    feedback: null as string | null,
+  }))
+  await page.route('**/api/inbox', async (route) => {
+    const data = route.request().postDataJSON()
+    if (data.action !== 'status') {
+      expect(data.action).toBe('rate')
+      expect(data.task_id).toBe('1')
+      expect(data.revision).toBe(tasks[1].revision)
+      tasks[1].revision++
+      tasks[1].feedback = data.feedback === 'clear' ? null : data.feedback
+    }
+    await route.fulfill({
+      json: { configured: false, connected: false, labels: {}, version: 1, preview: null, tasks },
+    })
+  })
+  await button(page, 'Live inbox').click()
+  const brief = page.getByRole('region', { name: 'Daily briefing' })
+  const select = brief.getByLabel('Feedback for Record B')
+  await select.selectOption('now')
+  await expect(brief).toContainText('1 rating')
+  await expect(brief.getByRole('button', { name: /Record/ }).first()).toHaveText('Record A')
+  await button(page, 'Preview my order').click()
+  await expect(brief.getByRole('button', { name: /Record/ }).first()).toHaveText('Record B')
+  await select.selectOption('incorrect')
+  await expect(brief).toContainText('Excluded from learning')
+  await button(page, 'Clear feedback').click()
+  await expect(select).toHaveValue('')
 })
 
 test('manage a saved task offline across reloads and forget it', async ({ page }) => {
