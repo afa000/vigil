@@ -1,7 +1,8 @@
-"""Local speech with optional Piper playback and Windows desktop fallback."""
+"""Local Whisper recognition and Piper playback with Windows desktop fallback."""
 from contextlib import contextmanager
 import io
 import os
+import re
 import subprocess
 import wave
 from pathlib import Path
@@ -101,14 +102,51 @@ def run(script, data):
         raise HTTPException(503, "Check Windows English speech support or use text chat.") from None
 
 
+def whisper_text(data):
+    if os.name != "nt" or not os.environ.get("LOCALAPPDATA"):
+        return None
+    folder = Path(os.environ["LOCALAPPDATA"]) / "Vigil" / "WhisperTrial"
+    exe = folder / "cpu/Release/whisper-cli.exe"
+    model = folder / "base.bin"
+    try:
+        if not exe.is_file() or not model.is_file():
+            return None
+        stream = io.BytesIO()
+        with wave.open(stream, "wb") as output:
+            output.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
+            # Short pauses keep speech away from the edges of the clip.
+            output.writeframes(bytes(4800) + data + bytes(9600))
+        # v1.9.2 treats '-' as the output basename too. Override it to
+        # keep console text enabled. No file output format is requested.
+        result = subprocess.run(
+            [str(exe), "-m", str(model), "-ng", "-nt", "-of", "unused", "-f", "-"],
+            cwd=exe.parent, input=stream.getvalue(), stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=12, check=True)
+        text = " ".join(result.stdout.decode("utf-8").split())
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+    if len(text) > 500 or not any(c.isalnum() for c in text):
+        return None
+    if re.fullmatch(r"(?:\[[^\]]*\]|\([^)]*\)|♪[^♪]*♪)[.?!]*", text):
+        return None
+    return text
+
+
 def recognize(data):
     if not 6400 <= len(data) <= MAX_BYTES or len(data) % 2:
         raise HTTPException(400, "Hold to talk for at least a moment.")
+    if not any(data):
+        raise HTTPException(422, "No audio detected. Check the microphone or type your question.")
     with speech_slot():
-        text = run(_LISTEN, data).decode("utf-8", errors="replace").strip()
+        text = whisper_text(data)
+        engine = "whisper"
+        if not text:
+            engine = "windows"
+            text = run(_LISTEN, data).decode("utf-8", errors="replace").strip()
     if not text or len(text) > 500:
         raise HTTPException(422, "Speech was unclear. Try again or type your question.")
-    return {"transcript": text.replace("thirty minutes", "30 minutes")}
+    return {"transcript": text.replace("thirty minutes", "30 minutes"), "recognizer": engine}
 
 
 def synthesize(data):

@@ -118,10 +118,11 @@ export function useVoice(
         setPhase('processing')
         try {
           const response = await post(job, new Blob(chunks))
-          const { transcript } = await response.json()
+          const { transcript, recognizer } = await response.json()
           if (current.current !== job) return
           setDraft(transcript)
-          stop('Check your words before sending.')
+          const engine = recognizer === 'whisper' ? 'Whisper' : 'Windows speech'
+          stop(engine + ' · Check your words before sending.')
         } catch {
           if (current.current === job) stop('Could not transcribe. Try typing instead.')
         }

@@ -449,7 +449,7 @@ test('push to talk stops the track, waits for review and only reads on demand', 
     const pcm = route.request().postDataBuffer()!
     expect(pcm.length).toBeGreaterThanOrEqual(6400)
     expect(pcm.some((v) => v !== 0)).toBeTruthy()
-    await route.fulfill({ json: { transcript: 'what needs review' } })
+    await route.fulfill({ json: { transcript: 'what needs review', recognizer: 'whisper' } })
   })
   await page.route('**/api/ask', async (route) => {
     asks++
@@ -481,6 +481,7 @@ test('push to talk stops the track, waits for review and only reads on demand', 
   await page.mouse.up()
   const draft = page.getByLabel('Ask a question')
   await expect(draft).toHaveValue('what needs review')
+  await expect(page.getByText('Whisper · Check your words before sending.')).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, 'track').readyState)).toBe('ended')
   expect(asks).toBe(0)
   await draft.fill('What needs review?')
