@@ -170,6 +170,27 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         worker.assert_not_called()
         self.assertEqual(self.calls, [])
 
+    async def test_wake_requires_leading_phrase_and_drops_other_speech(self):
+        headers = {"Content-Type": "application/octet-stream"}
+        pcm = b"\x01\x00" * 8000
+        with patch("voice.whisper_text") as whisper, patch("voice.run") as windows:
+            for phrase, expected in [
+                (None, {"action": "ignore"}),
+                ("What needs review?", {"action": "ignore"}),
+                ("I said hey Vigil, what needs review?", {"action": "ignore"}),
+                ("Hey vigilant person", {"action": "ignore"}),
+                ("Hey, Vigil!", {"action": "repeat"}),
+                ("Hey Vigil, stop listening.", {"action": "stop"}),
+                ("HEY VIGIL! What needs review?", {"action": "ask", "question": "What needs review?"}),
+            ]:
+                whisper.return_value = phrase
+                response = await self.client.post("/api/voice/wake", content=pcm, headers=headers)
+                self.assertEqual(response.json(), expected)
+                self.assertEqual(response.headers["cache-control"], "no-store")
+                whisper.assert_called_with(pcm, required=True)
+            windows.assert_not_called()
+            self.assertEqual(self.calls, [])
+
     async def test_prefer_relaxed_piper(self):
         import io
         import wave
