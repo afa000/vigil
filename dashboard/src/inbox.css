@@ -380,3 +380,18 @@
     padding-inline: 0;
   }
 }
+.assistant .voice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 12px 0;
+}
+.voice .talk {
+  touch-action: none;
+  user-select: none;
+}
+.voice .talk[aria-pressed='true'] {
+  background: var(--purple);
+  color: white;
+}

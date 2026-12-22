@@ -92,6 +92,43 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         self.changed = False
         self.enterContext(patch("live_inbox.Gmail", lambda token: Gmail(token, httpx.MockTransport(self.mail))))
 
+    async def test_voice_input_guards(self):
+        path = "/api/voice/listen"
+        headers = {"Content-Type": "application/octet-stream"}
+        with patch("voice.run") as run:
+            for data, status in [(b"", 400), (bytes(6401), 400), (bytes(384002), 413)]:
+                response = await self.client.post(path, headers=headers, content=data)
+                self.assertEqual(response.status_code, status)
+            self.assertEqual((await self.client.post(path, content="hello")).status_code, 415)
+            self.assertEqual((await self.client.post(path, headers={"X-Vigil": "wrong"})).status_code, 403)
+            for data in [b" ", b"x" * 701, b"\xff"]:
+                response = await self.client.post("/api/voice/speak", headers={"Content-Type": "text/plain"},
+                                                  content=data)
+                self.assertEqual(response.status_code, 400)
+            self.pilot.owner = "another-browser"
+            self.assertEqual((await self.client.post(path, headers=headers, content=bytes(8000))).status_code, 403)
+            run.assert_not_called()
+
+    async def test_voice_is_ephemeral_and_separate_from_chat(self):
+        import io
+        import wave
+        with patch("voice.run", side_effect=[b"", b"I have thirty minutes", bytes(8000)]) as run:
+            for status in [422, 200]:
+                response = await self.client.post("/api/voice/listen", content=bytes(8000),
+                                                  headers={"Content-Type": "application/octet-stream"})
+                self.assertEqual(response.status_code, status)
+            self.assertEqual(response.json(), {"transcript": "I have 30 minutes"})
+            reply = "Example <plain text> & $value"
+            response = await self.client.post("/api/voice/speak", content=reply, headers={"Content-Type": "text/plain"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            script, data = run.call_args.args
+            self.assertNotIn(reply, script)
+            self.assertEqual(data, reply.encode())
+            with wave.open(io.BytesIO(response.content)) as audio:
+                self.assertEqual(audio.getparams()[:4], (1, 2, 16000, 4000))
+        self.assertEqual(self.calls, [])
+
     def mail(self, request):
         self.assertEqual(request.method, "GET")
         self.assertEqual(request.url.host, "gmail.googleapis.com")

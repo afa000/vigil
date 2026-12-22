@@ -429,3 +429,88 @@ test('overview fits desktop, tablet and phone widths', async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
 })
+test('push to talk stops the track, waits for review and only reads on demand', async ({ page }) => {
+  await button(page, 'Live inbox').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext()
+      const output = context.createMediaStreamDestination()
+      const tone = context.createOscillator()
+      tone.connect(output)
+      tone.start()
+      Object.assign(window, { toneContext: context, track: output.stream.getAudioTracks()[0] })
+      return output.stream
+    }
+  })
+  let asks = 0,
+    plays = 0
+  await page.route('**/api/voice/listen', async (route) => {
+    const pcm = route.request().postDataBuffer()!
+    expect(pcm.length).toBeGreaterThanOrEqual(6400)
+    expect(pcm.some((v) => v !== 0)).toBeTruthy()
+    await route.fulfill({ json: { transcript: 'what needs review' } })
+  })
+  await page.route('**/api/ask', async (route) => {
+    asks++
+    expect(route.request().postDataJSON().question).toBe('What needs review?')
+    await route.fulfill({ json: { topic: 'review', method: 'rules' } })
+  })
+  await page.route('**/api/voice/speak', async (route) => {
+    plays++
+    const wav = Buffer.alloc(320044)
+    wav.write('RIFF')
+    wav.writeUInt32LE(wav.length - 8, 4)
+    wav.write('WAVEfmt ', 8)
+    wav.writeUInt32LE(16, 16)
+    wav.writeUInt16LE(1, 20)
+    wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(16000, 24)
+    wav.writeUInt32LE(32000, 28)
+    wav.writeUInt16LE(2, 32)
+    wav.writeUInt16LE(16, 34)
+    wav.write('data', 36)
+    wav.writeUInt32LE(wav.length - 44, 40)
+    await route.fulfill({ contentType: 'audio/wav', body: wav })
+  })
+  const mic = button(page, 'Hold to talk')
+  await mic.hover()
+  await page.mouse.down()
+  await expect(page.getByText(/^Listening…/)).toBeVisible()
+  await page.waitForFunction(() => Reflect.get(window, 'toneContext').currentTime > 0.6)
+  await page.mouse.up()
+  const draft = page.getByLabel('Ask a question')
+  await expect(draft).toHaveValue('what needs review')
+  expect(await page.evaluate(() => Reflect.get(window, 'track').readyState)).toBe('ended')
+  expect(asks).toBe(0)
+  await draft.fill('What needs review?')
+  await button(page, 'Send question').click()
+  await expect(button(page, 'Read reply')).toBeVisible()
+  expect(plays).toBe(0)
+  await button(page, 'Read reply').click()
+  await expect.poll(() => plays).toBe(1)
+  await button(page, 'Stop speaking').click()
+  await expect(button(page, 'Read reply')).toBeVisible()
+  await mic.focus()
+  await page.keyboard.down('Space')
+  await expect(page.getByText(/^Listening…/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.up('Space')
+  expect(await page.evaluate(() => Reflect.get(window, 'track').readyState)).toBe('ended')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('microphone denial leaves typing available', async ({ page }) => {
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new Error('permission denied')
+    }
+  })
+  await button(page, 'Live inbox').click()
+  await button(page, 'Hold to talk').focus()
+  await page.keyboard.down('Enter')
+  await expect(page.getByText(/Check microphone permission/)).toBeVisible()
+  await page.keyboard.up('Enter')
+  await page.getByLabel('Ask a question').fill('What is due today?')
+  await expect(button(page, 'Send question')).toBeEnabled()
+})
