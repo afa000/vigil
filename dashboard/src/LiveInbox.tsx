@@ -32,6 +32,9 @@ type Proposal = {
   task?: boolean
 }
 type Session = {
+  remembered?: boolean
+  pinned?: boolean
+  problem?: string
   monitor?: {
     enabled: boolean
     desktop: boolean
@@ -111,6 +114,7 @@ export default function LiveInbox({ token }: { token: string }) {
   }>()
   const [message, setMessage] = useState('')
   const [consent, setConsent] = useState(false)
+  const [remember, setRemember] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const preview = session?.preview
   const m = session?.monitor
@@ -137,7 +141,15 @@ export default function LiveInbox({ token }: { token: string }) {
       const res = await fetch('/api/inbox', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Vigil': token },
-        body: JSON.stringify({ action, index, version: session?.version || 0, label, days, ...fields }),
+        body: JSON.stringify({
+          action,
+          index,
+          version: session?.version || 0,
+          label,
+          days,
+          ...fields,
+          ...(action === 'connect' ? { remember } : {}),
+        }),
       })
       const body = await res.json()
       if (!res.ok)
@@ -166,6 +178,7 @@ export default function LiveInbox({ token }: { token: string }) {
         return
       }
       setSession(body)
+      if (action === 'renew' && !body.problem) setMessage('Gmail access renewed.')
       if (
         ['save', 'dismiss', 'edit', 'complete', 'restore', 'snooze', 'archive', 'forget'].includes(action)
       )
@@ -179,6 +192,7 @@ export default function LiveInbox({ token }: { token: string }) {
       } else if (action === 'clear' || action === 'disconnect') {
         setLabel('')
         setConsent(false)
+        setRemember(false)
         setMessage(
           action === 'clear'
             ? 'Preview and label list cleared. Gmail is unchanged.'
@@ -200,7 +214,7 @@ export default function LiveInbox({ token }: { token: string }) {
     void act('status')
   }, [])
   useEffect(() => {
-    if (!m?.enabled || busy) return
+    if ((!m?.enabled && !session?.remembered) || busy) return
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
@@ -226,7 +240,7 @@ export default function LiveInbox({ token }: { token: string }) {
     }
   }, [session, m, busy, token])
   useEffect(() => {
-    if (!session?.connected) return
+    if (!session?.connected || session.remembered) return
     const timeout = setTimeout(
       () => {
         setSession(undefined)
@@ -281,6 +295,44 @@ export default function LiveInbox({ token }: { token: string }) {
         </p>
       )}
       {!session && !error && <p>Checking connection…</p>}
+      {session?.problem && (
+        <p className="warning" role="alert">
+          {session.problem}
+        </p>
+      )}
+      {session?.remembered && (
+        <section className="card inboxBox" aria-label="Remembered Gmail">
+          <div className="spread">
+            <h2>
+              <LockKeyhole /> Gmail remembered
+            </h2>
+            <button
+              className="secondary"
+              disabled={busy || (session.paused && session.connected)}
+              onClick={() => act('renew')}
+            >
+              Renew access
+            </button>
+          </div>
+          <p>
+            Windows protects the renewal credential. Vigil renews access automatically while running.
+            Disconnect removes the local credential and requests revocation.
+          </p>
+          {!session.connected && (
+            <button className="secondary" disabled={busy} onClick={() => setConfirm('disconnect')}>
+              Disconnect
+            </button>
+          )}
+          {!session.connected && confirm === 'disconnect' && (
+            <Modal title="Disconnect Gmail?" close={() => setConfirm('')}>
+              <p>Remove the saved connection and ask Google to revoke this project’s access.</p>
+              <button className="primary" onClick={() => act('disconnect')}>
+                Confirm disconnect
+              </button>
+            </Modal>
+          )}
+        </section>
+      )}
       {session && m && (
         <section aria-label="Background monitoring" className="card inboxBox">
           <div className="spread">
@@ -366,9 +418,29 @@ export default function LiveInbox({ token }: { token: string }) {
               </button>
             </div>
           )}
+          {session.remembered && (m.enabled || session.pinned) && (
+            <div className="modelChoice">
+              <div>
+                <strong>{session.pinned ? 'Resume enabled' : 'This session only'}</strong>
+                <p>
+                  After restart, resume saved task checks
+                  {m.watch ? ', this Gmail selection and extraction method' : ''}
+                  {m.desktop ? ', including Windows alerts' : ''}. Changing the watch or alert settings
+                  clears this choice.
+                </p>
+              </div>
+              <button
+                className="secondary"
+                disabled={busy || (!session.pinned && !session.connected)}
+                onClick={() => act(session.pinned ? 'unpin' : 'pin')}
+              >
+                {session.pinned ? 'Disable resume' : 'Resume after restart'}
+              </button>
+            </div>
+          )}
           <small>
-            Sign-in, pause, disconnect, session expiry or server shutdown stops monitoring. Clearing the
-            preview stops only the Gmail watch.
+            Pause, disconnect or stop monitoring to cancel automatic resume. Clearing the preview stops the
+            Gmail watch and cancels resume.
           </small>
         </section>
       )}
@@ -382,7 +454,7 @@ export default function LiveInbox({ token }: { token: string }) {
           }
         />
       )}
-      {session && !session.connected && (
+      {session && !session.connected && !session.remembered && (
         <div className="columns">
           <section className="card inboxBox">
             <h2>
@@ -399,12 +471,25 @@ export default function LiveInbox({ token }: { token: string }) {
               cancellations.
             </p>
             <p>
-              Vigil keeps the access token, label list and proposed tasks in memory for up to an hour.
-              Bodies are discarded after processing. Opening evidence fetches the message again. Loading
-              labels also checks your account to match saved decisions.
+              By default, the session ends within an hour. Access tokens, labels and proposals stay in
+              memory unless you explicitly save a watch or task. Bodies are discarded after processing.
+              Opening evidence fetches the message again. Loading labels also checks your account to match
+              saved decisions.
             </p>
             {session.configured ? (
               <>
+                {m?.windows && (
+                  <label className="consent">
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={(e) => setRemember(e.target.checked)}
+                    />
+                    Remember Gmail on this Windows account. Google test access normally lasts 7 days. Vigil
+                    limits storage to 29 days. Save an encrypted refresh token and allow automatic renewal.
+                    Use this browser to reconnect.
+                  </label>
+                )}
                 <label className="consent">
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                   I understand the mailbox permission and want to connect Gmail.
@@ -535,7 +620,8 @@ export default function LiveInbox({ token }: { token: string }) {
               <p>Create a custom label in Gmail and refresh labels.</p>
             )}
             <small>
-              <Timer /> Session ends by {localTime(session.expires * 1000)}.
+              <Timer /> {session.remembered ? 'Current access token expires by' : 'Session ends by'}{' '}
+              {localTime(session.expires * 1000)}.
             </small>
           </section>
           <section className="card inboxBox">

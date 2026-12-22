@@ -10,6 +10,7 @@ if not all(find_spec(pkg) for pkg in ("fastapi", "httpx", "pydantic", "google_au
 from httpx import ASGITransport, AsyncClient
 
 from dashboard_api import create_app
+from live_inbox import Pilot
 from reminders import open_store
 
 
@@ -22,7 +23,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.state = (await self.client.get("/api/state")).json()
 
     def connect(self):
-        client = AsyncClient(transport=ASGITransport(app=create_app(self.path, None)),
+        app = create_app(self.path, None, pilot=Pilot(self.path.with_name("disabled.json")))
+        client = AsyncClient(transport=ASGITransport(app=app),
                              base_url="http://127.0.0.1:8765")
         self.addAsyncCleanup(client.aclose)
         return client
