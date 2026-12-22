@@ -169,6 +169,57 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
   expect(calls.filter((x) => x !== 'status')).toEqual(['compare', 'receipt', 'source'])
 })
 
+test('local chat handles follow-ups, cancel and explicit feedback confirmation on mobile', async ({
+  page,
+}) => {
+  const task = {
+    id: 'x',
+    revision: 1,
+    title: 'Prepare portfolio',
+    action: 'Portfolio',
+    due: null,
+    state: 'active',
+    wake: null,
+  }
+  const changes: string[] = []
+  await page.route('**/api/inbox', async (route) => {
+    const data = route.request().postDataJSON()
+    if (data.action !== 'status') {
+      changes.push(data.action)
+      expect(data.task_id).toBe('x')
+      expect(data.revision).toBe(1)
+      expect(data.feedback).toBe('later')
+      task.revision++
+    }
+    await route.fulfill({ json: { version: 1, labels: {}, preview: null, tasks: [task] } })
+  })
+  await page.route('**/api/ask', async (route) => {
+    const data = route.request().postDataJSON()
+    expect(Object.keys(data).every((k) => ['question', 'previous'].includes(k))).toBeTruthy()
+    await route.fulfill({ json: { topic: data.previous ? 'why' : 'review', method: 'Rules' } })
+  })
+  await button(page, 'Live inbox').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const chat = page.getByRole('region', { name: 'Ask Vigil' })
+  await chat.getByLabel('Ask a question').fill('What needs review?')
+  await button(page, 'Send question').click()
+  await expect(chat).toContainText('1 to verify')
+  await button(page, 'Why that one?').click()
+  await expect(chat).toContainText('deadline check')
+  await button(page, 'Rate this task').click()
+  await dialog(page).getByText('Cancel').click()
+  expect(changes).toEqual([])
+  await button(page, 'Rate this task').click()
+  await dialog(page).getByLabel('Feedback choice').selectOption('later')
+  await button(page, 'Save feedback').click()
+  await expect(chat.getByRole('log')).toBeEmpty()
+  expect(changes).toEqual(['rate'])
+  await chat.getByLabel('Ask a question').fill('Private question')
+  await button(page, 'Clear chat').click()
+  await expect(chat.getByLabel('Ask a question')).toHaveValue('')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
 test('briefing example is read-only and mobile friendly', async ({ page }) => {
   await button(page, 'Live inbox').click()
   await page.setViewportSize({ width: 390, height: 844 })

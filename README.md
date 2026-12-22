@@ -40,6 +40,24 @@ The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, or
 
 The preview uses the real clock. Vigil never sends mail or writes message bodies to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The default session holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
 
+### Ask Vigil
+
+Open **Live inbox → Ask Vigil**. Questions use the tasks already on the dashboard. No Google sign-in is required for saved tasks. For local language understanding, start Ollama with `gemma4:12b` installed on this computer. When the model is unavailable, busy or returns invalid output, a smaller keyword classifier handles common questions. Each reply identifies which method was used.
+
+| Try asking | What Vigil checks |
+| --- | --- |
+| What should I do before gaming tonight? | The standard briefing order, estimates and timing conflicts |
+| I have 30 minutes. Where should I start? | Whether the first task's estimate fits a whole-minute or whole-hour budget |
+| Which tasks am I at risk of missing? | Work starting within the hour, workload conflicts and deadlines needing review |
+| What about the second one? | The second result from the previous answer |
+| How does feedback affect my list? | Personalized preview positions against the standard order |
+| What did my emails say? | Proposal groups from the last manual or monitored check, with links to the preview |
+| Why are my alerts held? | Current monitoring, desktop alerts and focus state |
+
+This is a task assistant with a fixed set of topics. The [local classifier](assistant_intent.py) receives the typed question and previous topic only. It has no tools. The dashboard [builds the response](dashboard/src/answers.ts) from local data and the existing scheduler. A wrong topic can produce an irrelevant response. Check the linked tasks before acting. Chat cannot send mail, initiate scans or execute commands. To change feedback, choose **Rate this task**, check the task and rating, then **Save feedback**. The existing task revision check applies.
+
+The last eight exchanges stay in the open view. **Clear chat**, leaving the view, reloading, changing tasks or replacing the preview clears the conversation. Vigil does not store a transcript. Keep Ollama local and prompt logging disabled. Avoid putting secrets in questions.
+
 ### Plan the day from saved tasks
 
 Open **Live inbox → Daily briefing**. With no active tasks, **See an example** previews a fictional plan without saving anything. Otherwise, select a title to jump to its saved task. Choose **Edit** to mark it important or estimate 1–1,440 minutes of work. These preferences live in the local task database. Changing an estimate keeps an existing snooze. Changing the deadline clears it.
