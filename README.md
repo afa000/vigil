@@ -69,6 +69,20 @@ On Windows with the US English desktop speech recognizer and a local voice insta
 
 The [browser](dashboard/src/Voice.tsx) sends mono 16 kHz PCM to the loopback server. [Windows desktop speech](voice.py) uses a small phrase grammar alongside dictation. It processes audio and plain text through in-memory pipes and returns a transcript or WAV. Vigil saves no audio files. Only submitted questions enter the existing chat flow. There is no wake word or background listener. A blocked microphone, missing Windows speech support or an unclear result leaves typing available.
 
+#### Optional relaxed Piper voice
+
+**Read reply** prefers the US English Lessac medium voice when installed. The [Piper worker](piper_reply.py) uses a length scale of 1.18 and 230 ms between sentences. It starts a fresh process per reply, so the model loads each time. Missing files, failed synthesis, silence or a 12-second timeout trigger Windows desktop speech. Recognition still uses Windows. If both engines fail, the answer remains readable.
+
+To install on Windows, run the following in PowerShell. Skip installation if the environment and voice files are already in place.
+
+```powershell
+$folder = Join-Path $env:LOCALAPPDATA 'Vigil\VoiceComparison'
+py -m venv "$folder\venv"
+& "$folder\venv\Scripts\python.exe" -m pip install "piper-tts==1.9.2"
+```
+
+Download both `en_US-lessac-medium.onnx` and `en_US-lessac-medium.onnx.json` from the [Lessac medium voice directory](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) directly into `$folder`. Keep the original filenames. [Piper](https://github.com/OHF-Voice/piper1-gpl) and the model are separate downloads. Playback needs no network connection. Rename the model file to return to the Windows voice. The local response header `X-Vigil-Voice` reports `piper` or `windows`.
+
 ### Plan the day from saved tasks
 
 Open **Live inbox → Daily briefing**. With no active tasks, **See an example** previews a fictional plan without saving anything. Otherwise, select a title to jump to its saved task. Choose **Edit** to mark it important or estimate 1–1,440 minutes of work. These preferences live in the local task database. Changing an estimate keeps an existing snooze. Changing the deadline clears it.

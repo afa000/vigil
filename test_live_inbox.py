@@ -112,6 +112,7 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
     async def test_voice_is_ephemeral_and_separate_from_chat(self):
         import io
         import wave
+        self.enterContext(patch("voice.piper_audio", return_value=None))
         with patch("voice.run", side_effect=[b"", b"I have thirty minutes", bytes(8000)]) as run:
             for status in [422, 200]:
                 response = await self.client.post("/api/voice/listen", content=bytes(8000),
@@ -128,6 +129,45 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
             with wave.open(io.BytesIO(response.content)) as audio:
                 self.assertEqual(audio.getparams()[:4], (1, 2, 16000, 4000))
         self.assertEqual(self.calls, [])
+
+    async def test_prefer_relaxed_piper(self):
+        import io
+        import wave
+        with patch("voice.piper_audio", return_value=b"\x01\x00" * 22050) as piper, patch("voice.run") as windows:
+            response = await self.client.post("/api/voice/speak", content="Check the invite.",
+                                              headers={"Content-Type": "text/plain"})
+            piper.assert_called_once_with(b"Check the invite.")
+            windows.assert_not_called()
+            self.assertEqual(response.headers["X-Vigil-Voice"], "piper")
+            with wave.open(io.BytesIO(response.content)) as audio:
+                self.assertEqual(audio.getparams()[:4], (1, 2, 22050, 22050))
+
+    def test_piper_failure_uses_windows_without_exposing_reply_in_command(self):
+        import subprocess
+        import voice
+        from types import SimpleNamespace
+
+        reply = b"Check the fictional invite."
+        fake_os = SimpleNamespace(name="nt", environ={"LOCALAPPDATA": "example"})
+        self.enterContext(patch("voice.os", fake_os))
+        exists = self.enterContext(patch("voice.Path.is_file", return_value=False))
+        self.enterContext(patch("voice.subprocess.CREATE_NO_WINDOW", 0, create=True))
+        worker = self.enterContext(patch("voice.subprocess.run"))
+        windows = self.enterContext(patch("voice.run", return_value=bytes(8000)))
+        self.assertEqual(voice.synthesize(reply).headers["X-Vigil-Voice"], "windows")
+        worker.assert_not_called()
+        exists.return_value = True
+        for outcome in [OSError(), subprocess.TimeoutExpired("worker", 12),
+                        subprocess.CalledProcessError(1, "worker"),
+                        SimpleNamespace(stdout=b""), SimpleNamespace(stdout=b"x"),
+                        SimpleNamespace(stdout=bytes(8000))]:
+            with self.subTest(outcome=type(outcome).__name__):
+                windows.reset_mock()
+                worker.side_effect = [outcome]
+                self.assertEqual(voice.synthesize(reply).headers["X-Vigil-Voice"], "windows")
+                self.assertNotIn(reply.decode(), str(worker.call_args.args))
+                self.assertEqual(worker.call_args.kwargs["input"], reply)
+                windows.assert_called_once_with(voice._SPEAK, reply)
 
     def mail(self, request):
         self.assertEqual(request.method, "GET")

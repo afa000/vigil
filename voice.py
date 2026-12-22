@@ -1,4 +1,5 @@
-"""Windows desktop speech. Audio and plain text travel through pipes only."""
+"""Local speech with optional Piper playback and Windows desktop fallback."""
+from contextlib import contextmanager
 import io
 import os
 import subprocess
@@ -56,11 +57,40 @@ $engine.Dispose()
 """
 
 
+@contextmanager
+def speech_slot():
+    if not _lock.acquire(blocking=False):
+        raise HTTPException(429, "Voice is busy. Try again shortly.")
+    try:
+        yield
+    finally:
+        _lock.release()
+
+
+def piper_audio(data):
+    if os.name != "nt" or not os.environ.get("LOCALAPPDATA"):
+        return None
+    folder = Path(os.environ["LOCALAPPDATA"]) / "Vigil" / "VoiceComparison"
+    exe = folder / "venv/Scripts/python.exe"
+    model = folder / "en_US-lessac-medium.onnx"
+    try:
+        if not all(path.is_file() for path in (exe, model, model.with_suffix(".onnx.json"))):
+            return None
+        worker = Path(__file__).with_name("piper_reply.py")
+        result = subprocess.run([str(exe), "-I", str(worker), str(model)],
+                                input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                creationflags=subprocess.CREATE_NO_WINDOW, timeout=12, check=True)
+        pcm = result.stdout
+        if len(pcm) >= 2 and len(pcm) % 2 == 0 and any(pcm):
+            return pcm
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
 def run(script, data):
     if os.name != "nt":
         raise HTTPException(503, "Local voice requires Windows desktop speech.")
-    if not _lock.acquire(blocking=False):
-        raise HTTPException(429, "Voice is busy. Try again shortly.")
     try:
         exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         result = subprocess.run([str(exe), "-NoProfile", "-NonInteractive", "-Command", script],
@@ -69,14 +99,13 @@ def run(script, data):
         return result.stdout
     except (OSError, subprocess.SubprocessError):
         raise HTTPException(503, "Check Windows English speech support or use text chat.") from None
-    finally:
-        _lock.release()
 
 
 def recognize(data):
     if not 6400 <= len(data) <= MAX_BYTES or len(data) % 2:
         raise HTTPException(400, "Hold to talk for at least a moment.")
-    text = run(_LISTEN, data).decode("utf-8", errors="replace").strip()
+    with speech_slot():
+        text = run(_LISTEN, data).decode("utf-8", errors="replace").strip()
     if not text or len(text) > 500:
         raise HTTPException(422, "Speech was unclear. Try again or type your question.")
     return {"transcript": text.replace("thirty minutes", "30 minutes")}
@@ -89,14 +118,21 @@ def synthesize(data):
         text = ""
     if not text or len(text) > 700:
         raise HTTPException(400, "Choose a shorter reply.")
-    audio = run(_SPEAK, text.encode("utf-8"))
+    payload = text.encode("utf-8")
+    with speech_slot():
+        audio = piper_audio(payload)
+        if audio:
+            engine, rate = "piper", 22050
+        else:
+            engine, rate = "windows", SAMPLE_RATE
+            audio = run(_SPEAK, payload)
     if not audio or len(audio) % 2:
         raise HTTPException(503, "Local speech synthesis failed.")
     stream = io.BytesIO()
     with wave.open(stream, "wb") as output:
-        output.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
+        output.setparams((1, 2, rate, 0, "NONE", ""))
         output.writeframes(audio)
-    return Response(stream.getvalue(), media_type="audio/wav")
+    return Response(stream.getvalue(), media_type="audio/wav", headers={"X-Vigil-Voice": engine})
 
 
 async def process(request: Request, operation: str):
