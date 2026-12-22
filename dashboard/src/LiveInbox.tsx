@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Modal } from './ui'
 import Dusk from './Dusk'
+import Briefing from './Briefing'
 import SavedTasks, { type Saved, type Changes } from './SavedTasks'
 import './inbox.css'
 
@@ -295,6 +296,7 @@ export default function LiveInbox({ token }: { token: string }) {
         </p>
       )}
       {!session && !error && <p>Checking connection…</p>}
+      {session && <Briefing tasks={session.tasks ?? []} />}
       {session?.problem && (
         <p className="warning" role="alert">
           {session.problem}

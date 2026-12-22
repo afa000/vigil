@@ -10,8 +10,16 @@ export type Saved = {
   state: 'active' | 'done' | 'dismissed'
   due: string | null
   wake: string | null
+  important?: boolean
+  minutes?: number | null
 }
-export type Changes = { title?: string; due?: string | null; wake?: string }
+export type Changes = {
+  title?: string
+  due?: string | null
+  wake?: string
+  minutes?: number | null
+  important?: boolean
+}
 
 function inputTime(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
@@ -45,7 +53,7 @@ export default function SavedTasks({
   }
   function row(task: Saved) {
     return (
-      <div className="reconcileRow" key={task.id}>
+      <div className="reconcileRow" key={task.id} id={'saved-' + task.id} tabIndex={-1}>
         <div>
           <strong>{task.title}</strong>
           <small>
@@ -58,6 +66,8 @@ export default function SavedTasks({
                 : task.due
                   ? (Date.parse(task.due) <= now ? 'Past due · ' : 'Due · ') + format(task.due)
                   : 'No deadline'}
+            {task.important && ' · Important'}
+            {task.minutes && ' · ' + task.minutes + ' min'}
           </small>
         </div>
         <div className="evidenceLinks">
@@ -163,7 +173,12 @@ export default function SavedTasks({
                 task,
                 mode,
                 mode === 'edit'
-                  ? { title: String(data.get('title')).trim(), due }
+                  ? {
+                      title: String(data.get('title')).trim(),
+                      due,
+                      important: data.has('important'),
+                      minutes: Number(data.get('minutes')) || null,
+                    }
                   : mode === 'snooze'
                     ? { wake: when!.toISOString() }
                     : {},
@@ -202,6 +217,29 @@ export default function SavedTasks({
                   />
                 </label>
                 <small>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
+                {dialog.mode === 'edit' && (
+                  <>
+                    <label>
+                      Estimated minutes (optional)
+                      <input
+                        name="minutes"
+                        type="number"
+                        min="1"
+                        max="1440"
+                        step="1"
+                        placeholder="No estimate"
+                        defaultValue={dialog.task.minutes ?? ''}
+                      />
+                    </label>
+                    <label className="priorityFlag">
+                      <input type="checkbox" name="important" defaultChecked={dialog.task.important} />
+                      Mark as important
+                    </label>
+                    <small>
+                      These settings change briefing order only. Editing a deadline clears its snooze.
+                    </small>
+                  </>
+                )}
               </>
             )}
             {issue && <p role="alert">{issue}</p>}

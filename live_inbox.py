@@ -58,6 +58,8 @@ class LiveCommand(BaseModel):
     task_id: str = Field(default="", max_length=32)
     revision: int = Field(default=0, ge=0)
     title: str = Field(default="", max_length=100)
+    important: bool = False
+    minutes: int | None = Field(default=None, ge=1, le=1440)
     due: str | None = Field(default=None, max_length=48)
     wake: str | None = Field(default=None, max_length=48)
     label: str = Field(default="", max_length=160)

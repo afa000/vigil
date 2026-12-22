@@ -283,6 +283,30 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.pilot.preview, original)
         self.assertFalse(self.pilot.monitor.enabled)
 
+    async def test_priority_fields_follow_task_revision_and_forget(self):
+        await self.login()
+        await self.post("labels")
+        await self.post("check", label="L")
+        task, = (await self.post("save")).json()["tasks"]
+        self.assertFalse(task["important"])
+        self.assertIsNone(task["minutes"])
+        key = dict(task_id=task["id"], revision=task["revision"], title="Send records")
+        for bad in [0, 1441, True, "20"]:
+            self.assertEqual((await self.post("edit", **key, minutes=bad)).status_code, 422)
+        task, = (await self.post("edit", **key, important=True, minutes=35)).json()["tasks"]
+        self.assertEqual((await self.post("edit", **key, minutes=10)).status_code, 409)
+        cold = Pilot(self.pilot.path)
+        self.assertEqual(cold.status()["tasks"], [task])
+        self.assertTrue(task["important"])
+        self.assertEqual(task["minutes"], 35)
+        key["revision"] = task["revision"]
+        task, = (await self.post("edit", **key, minutes=None)).json()["tasks"]
+        self.assertIsNone(task["minutes"])
+        self.assertTrue(task["important"])
+        await self.post("forget", task_id=task["id"], revision=task["revision"])
+        with self.pilot.tasks.transaction() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM planning").fetchone()[0], 0)
+
     async def test_save_correct_and_reload_without_mail_or_session(self):
         await self.login()
         await self.post("labels")

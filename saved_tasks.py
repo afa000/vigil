@@ -48,6 +48,10 @@ class SavedTasks:
                 id TEXT PRIMARY KEY, action TEXT NOT NULL, title TEXT NOT NULL,
                 state TEXT NOT NULL CHECK(state IN ('active','done','dismissed')),
                 due TEXT, wake TEXT, revision INTEGER NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS planning (
+                task TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+                important INTEGER NOT NULL CHECK(important IN (0,1)),
+                minutes INTEGER CHECK(minutes BETWEEN 1 AND 1440))""")
             db.execute("""CREATE TABLE IF NOT EXISTS links (
                 fingerprint TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE)""")
             db.execute("""CREATE TABLE IF NOT EXISTS attempts (
@@ -60,8 +64,10 @@ class SavedTasks:
         if not self.path.exists():
             return [], preview
         with self.transaction() as db:
-            tasks = [dict(row) for row in db.execute(
-                "SELECT * FROM tasks ORDER BY state, due IS NULL, due, rowid")]
+            tasks = [dict(row, important=bool(row["important"])) for row in db.execute(
+                """SELECT t.*, p.important, p.minutes FROM tasks t
+                   LEFT JOIN planning p ON t.id=p.task
+                   ORDER BY state, due IS NULL, due, t.rowid""")]
             if preview and account:
                 links = dict(db.execute("SELECT fingerprint,task FROM links"))
                 groups = []
@@ -101,8 +107,17 @@ class SavedTasks:
                 title = cmd.title.strip()
                 if not title:
                     raise TaskError("Enter a task title.")
-                due = instant(cmd.due)
-                wake = None
+                if "due" in cmd.model_fields_set:
+                    due = instant(cmd.due)
+                if due != row["due"]:
+                    wake = None
+                if {"important", "minutes"} & cmd.model_fields_set:
+                    db.execute("""INSERT INTO planning VALUES(?,?,?)
+                        ON CONFLICT(task) DO UPDATE SET
+                        important=CASE WHEN ? THEN excluded.important ELSE important END,
+                        minutes=CASE WHEN ? THEN excluded.minutes ELSE minutes END""",
+                               (cmd.task_id, cmd.important, cmd.minutes,
+                                "important" in cmd.model_fields_set, "minutes" in cmd.model_fields_set))
             elif cmd.action == "snooze":
                 wake = instant(cmd.wake)
                 if state != "active" or not wake or datetime.fromisoformat(wake) <= datetime.now(timezone.utc):

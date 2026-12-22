@@ -169,6 +169,20 @@ test('local comparison pairs results and opens the model evidence', async ({ pag
   expect(calls.filter((x) => x !== 'status')).toEqual(['compare', 'receipt', 'source'])
 })
 
+test('briefing example is read-only and mobile friendly', async ({ page }) => {
+  await button(page, 'Live inbox').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const brief = page.getByRole('region', { name: 'Daily briefing' })
+  await button(page, 'See an example').click()
+  await expect(brief.getByRole('listitem').first()).toContainText('Confirm interview slot')
+  await expect(brief).toContainText('earliest deadline first')
+  await expect(brief).toContainText('No deadline')
+  await brief.getByText('How Vigil ranks tasks').click()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await button(page, 'Close example').click()
+  await expect(brief).toContainText('No active tasks')
+})
+
 test('manage a saved task offline across reloads and forget it', async ({ page }) => {
   const task = {
     id: 't',
@@ -187,6 +201,8 @@ test('manage a saved task offline across reloads and forget it', async ({ page }
       expect(data.revision).toBe(task.revision)
       task.revision++
       if (data.action === 'edit') {
+        expect(data.minutes).toBe(35)
+        expect(data.important).toBe(true)
         task.title = data.title
         task.due = data.due
       }
@@ -214,10 +230,18 @@ test('manage a saved task offline across reloads and forget it', async ({ page }
   await page.reload()
   await button(page, 'Edit').click()
   await page.getByLabel('Task title').fill('Send revised records')
+  await page.getByLabel('Estimated minutes (optional)').fill('35')
+  await page.getByLabel('Mark as important').check()
   await button(page, 'Save changes').click()
-  await expect(page.getByText('Send revised records')).toBeVisible()
+  const brief = page.getByRole('region', { name: 'Daily briefing' })
+  await brief.getByRole('button', { name: 'Send revised records' }).click()
+  await expect(page.locator('#saved-t')).toBeFocused()
+  await expect(
+    page.getByRole('region', { name: 'Saved tasks' }).getByText('Send revised records'),
+  ).toBeVisible()
   await button(page, 'Snooze').click()
   await button(page, 'Snooze task').click()
+  await expect(brief).toContainText('1 snoozed')
   await button(page, 'Wake now').click()
   await button(page, 'Done').click()
   await expect(page.getByText('Completed and dismissed (1)')).toBeVisible()

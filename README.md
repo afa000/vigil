@@ -40,6 +40,20 @@ The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, or
 
 The preview uses the real clock. Vigil never sends mail or writes message bodies to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The default session holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
 
+### Plan the day from saved tasks
+
+Open **Live inbox → Daily briefing**. With no active tasks, **See an example** previews a fictional plan without saving anything. Otherwise, select a title to jump to its saved task. Choose **Edit** to mark it important or estimate 1–1,440 minutes of work. These preferences live in the local task database. Changing an estimate keeps an existing snooze. Changing the deadline clears it.
+
+The [ranking rules](dashboard/src/plan.ts) run locally in the browser and update every 15 seconds while the view is open. The briefing shows the first three upcoming tasks, with an option to expand. Overdue and undated tasks need review. Snoozed tasks return at wake time. Completed and dismissed items stay out.
+
+1. Subtract estimated work from each deadline to find the latest individual start. Use the deadline itself when no estimate is available.
+2. Sort starts in the next hour by time. Then consider the rest of the local day, the remaining 24-hour window and later work. Within each of those groups, important items come first.
+3. Compare this order with earliest deadline first. If deadline order reduces the largest estimated delay, use it instead. A warning shows the largest cumulative time deficit, including tasks beyond the top three.
+
+For example, a 90-minute assessment is due in two hours and a 10-minute confirmation is due in 75 minutes. The assessment has the earlier individual start, but doing it first would miss the confirmation. Vigil puts the confirmation first. Starting within 20 minutes leaves enough time for both.
+
+The whole-list start assumes uninterrupted work and appears only when all upcoming tasks have estimates and fit. Missing estimates contribute zero to the conflict calculation. Breaks and calendar events are excluded. This on-screen briefing requires no model, additional Gmail reads or scheduled notifications. It never changes the deadline alert policy.
+
 ### Monitor saved deadlines and a reviewed selection
 
 In **Live inbox**, **Monitor saved tasks** starts quiet checks every five seconds, even while signed out. **Watch this selection** also checks Gmail immediately and every five minutes using the last preview's label, rolling time window and extraction method. New matches can enter that window. Stop watching before changing the selection. An unchanged set of message IDs skips body reads and inference. Preview decisions still reflect the last full scan. A change rebuilds the preview within the same message limits. If a check fails, review the previous preview and try a manual scan. A sixth matching message exceeds the local comparison limit.
