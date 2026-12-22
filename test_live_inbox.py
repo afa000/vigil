@@ -113,12 +113,13 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         import io
         import wave
         self.enterContext(patch("voice.piper_audio", return_value=None))
+        self.enterContext(patch("voice.whisper_text", return_value=None))
         with patch("voice.run", side_effect=[b"", b"I have thirty minutes", bytes(8000)]) as run:
             for status in [422, 200]:
-                response = await self.client.post("/api/voice/listen", content=bytes(8000),
+                response = await self.client.post("/api/voice/listen", content=b"\x01\x00" * 4000,
                                                   headers={"Content-Type": "application/octet-stream"})
                 self.assertEqual(response.status_code, status)
-            self.assertEqual(response.json(), {"transcript": "I have 30 minutes"})
+            self.assertEqual(response.json(), {"transcript": "I have 30 minutes", "recognizer": "windows"})
             reply = "Example <plain text> & $value"
             response = await self.client.post("/api/voice/speak", content=reply, headers={"Content-Type": "text/plain"})
             self.assertEqual(response.status_code, 200)
@@ -128,6 +129,45 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data, reply.encode())
             with wave.open(io.BytesIO(response.content)) as audio:
                 self.assertEqual(audio.getparams()[:4], (1, 2, 16000, 4000))
+        self.assertEqual(self.calls, [])
+
+    async def test_whisper_uses_in_memory_wav_and_falls_back_on_failure(self):
+        import io
+        import subprocess
+        import wave
+        import voice
+        from types import SimpleNamespace
+
+        fake_os = SimpleNamespace(name="nt", environ={"LOCALAPPDATA": "example"})
+        self.enterContext(patch("voice.os", fake_os))
+        exists = self.enterContext(patch("voice.Path.is_file", return_value=True))
+        self.enterContext(patch("voice.subprocess.CREATE_NO_WINDOW", 0, create=True))
+        worker = self.enterContext(patch("voice.subprocess.run"))
+        windows = self.enterContext(patch("voice.run", return_value=b"what needs review"))
+        worker.return_value.stdout = b"  What needs\r\n review? "
+        pcm = b"\x01\x00" * 8000
+        headers = {"Content-Type": "application/octet-stream"}
+        response = await self.client.post("/api/voice/listen", content=bytes(16000), headers=headers)
+        self.assertEqual(response.status_code, 422)
+        worker.assert_not_called()
+        response = await self.client.post("/api/voice/listen", content=pcm, headers=headers)
+        self.assertEqual(response.json(), {"transcript": "What needs review?", "recognizer": "whisper"})
+        windows.assert_not_called()
+        with wave.open(io.BytesIO(worker.call_args.kwargs["input"])) as audio:
+            self.assertEqual(audio.getparams()[:3], (1, 2, 16000))
+            self.assertEqual(audio.readframes(audio.getnframes()), bytes(4800) + pcm + bytes(9600))
+        for outcome in [OSError(), subprocess.TimeoutExpired("worker", 12),
+                        subprocess.CalledProcessError(1, "worker"), b"", b"\xff", b"...",
+                        b"[BLANK_AUDIO]", b"(music)", b"x" * 501]:
+            with self.subTest(outcome=type(outcome).__name__):
+                worker.side_effect = [SimpleNamespace(stdout=outcome) if isinstance(outcome, bytes) else outcome]
+                windows.reset_mock()
+                self.assertEqual(voice.recognize(pcm)["recognizer"], "windows")
+                windows.assert_called_once_with(voice._LISTEN, pcm)
+        worker.reset_mock()
+        exists.return_value = False
+        self.assertEqual(voice.recognize(pcm)["recognizer"], "windows")
+        worker.assert_not_called()
         self.assertEqual(self.calls, [])
 
     async def test_prefer_relaxed_piper(self):

@@ -67,11 +67,22 @@ On Windows with the US English desktop speech recognizer and a local voice insta
 3. Check the editable question, correct any mistakes and select **Send question**. Try “What about the second one?” as a follow-up.
 4. Choose **Read reply** to hear the latest answer summary. It can include private task details. **Stop speaking** or Escape ends playback.
 
-The [browser](dashboard/src/Voice.tsx) sends mono 16 kHz PCM to the loopback server. [Windows desktop speech](voice.py) uses a small phrase grammar alongside dictation. It processes audio and plain text through in-memory pipes and returns a transcript or WAV. Vigil saves no audio files. Only submitted questions enter the existing chat flow. There is no wake word or background listener. A blocked microphone, missing Windows speech support or an unclear result leaves typing available.
+The [browser](dashboard/src/Voice.tsx) sends mono 16 kHz PCM to the loopback server. The [speech service](voice.py) processes recordings through in-memory pipes. Vigil saves no audio files. Only submitted questions enter the existing chat flow. There is no wake word or background listener. Typing stays available if voice fails.
+
+#### Local Whisper recognition
+
+Vigil prefers Whisper when installed and labels each draft with the recognizer used. Windows desktop speech uses a small phrase grammar alongside dictation if Whisper is missing, fails, times out after 12 seconds or returns unusable text. A completely silent digital recording is rejected immediately. A plausible but wrong transcript can still pass through. Check names and times before sending.
+
+For the tested Windows x64 setup, use these two downloads once. Skip this step if both files are already installed.
+
+1. Extract `whisper-bin-x64.zip` from the [whisper.cpp v1.9.2 release](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.2) into `%LOCALAPPDATA%\Vigil\WhisperTrial\cpu`. Keep the DLLs alongside `Release\whisper-cli.exe`.
+2. Save the [English base Q5_1 model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.en-q5_1.bin) as `%LOCALAPPDATA%\Vigil\WhisperTrial\base.bin`.
+
+Recognition runs on the CPU without a network connection. To use Windows speech alone, rename the model file. The recognizer and playback engine are independent.
 
 #### Optional relaxed Piper voice
 
-**Read reply** prefers the US English Lessac medium voice when installed. The [Piper worker](piper_reply.py) uses a length scale of 1.18 and 230 ms between sentences. It starts a fresh process per reply, so the model loads each time. Missing files, failed synthesis, silence or a 12-second timeout trigger Windows desktop speech. Recognition still uses Windows. If both engines fail, the answer remains readable.
+**Read reply** prefers the US English Lessac medium voice when installed. The [Piper worker](piper_reply.py) uses a length scale of 1.18 and 230 ms between sentences. It starts a fresh process per reply, so the model loads each time. Missing files, failed synthesis, silence or a 12-second timeout trigger Windows desktop speech. If both engines fail, the answer remains readable.
 
 To install on Windows, run the following in PowerShell. Skip installation if the environment and voice files are already in place.
 
