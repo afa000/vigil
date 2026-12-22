@@ -1,6 +1,7 @@
 """Exercise the pilot with fictional OAuth grants and Gmail responses only."""
 import base64
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -117,14 +118,16 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         return await self.client.post("/api/inbox", json=dict(action=action, version=self.pilot.version,
                                                               **kwargs))
 
-    async def login(self, scopes=(SCOPE,)):
-        result = await self.post("connect")
+    async def login(self, scopes=(SCOPE,), remember=False, refresh="fake-refresh"):
+        result = await self.post("connect", remember=remember)
         self.assertNotIn("fictional-secret", result.text)
         query = parse_qs(urlsplit(result.json()["url"]).query)
         self.assertEqual(query["scope"], [SCOPE])
         self.assertEqual(query["code_challenge_method"], ["S256"])
-        self.assertEqual(query["access_type"], ["online"])
+        self.assertEqual(query["access_type"], ["offline" if remember else "online"])
         grant = dict(access_token="fake-token", scope=list(scopes), expires_in=3500)
+        if remember:
+            grant["refresh_token"] = refresh
         with patch.object(self.pilot.flow, "fetch_token", return_value=grant) as exchange:
             callback = "/oauth/gmail?code=fake&state="
             await self.client.get(callback + "invalid")
@@ -138,6 +141,78 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
     async def test_reject_extra_permissions(self):
         await self.login([SCOPE, "unexpected"])
         self.assertFalse(self.pilot.token)
+
+    @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
+    async def test_offline_restart_watch_and_disconnect(self):
+        await self.login(remember=True)
+        await self.post("labels")
+        await self.post("check", label="L")
+        await self.post("watch")
+        result = await self.post("pin")
+        self.assertTrue(result.json()["pinned"])
+        for value in ["fake-token", "fake-refresh", self.pilot.owner]:
+            self.assertNotIn(value, result.text)
+            self.assertNotIn(value.encode(), self.pilot.vault.read_bytes())
+        self.pilot.reset()
+        grant = dict(access_token="fake-token", expires_in=3600, refresh_token="rotated")
+        with patch("connection.renew", return_value=grant) as refresh:
+            cold = Pilot(self.pilot.path)
+            self.addCleanup(cold.reset)
+            refresh.assert_called_once_with(self.pilot.path, "fake-refresh")
+            self.assertTrue(cold.monitor.watch)
+            self.assertFalse(cold.monitor.desktop)
+            self.assertIsNone(cold.preview)
+            cold.poll()
+            self.assertEqual(cold.preview["count"], 1)
+            self.assertEqual(cold.monitor.changes, 0)
+            self.assertIn("restored", cold.monitor.mail_note)
+            cold.configure(cold.owner, "monitor_stop")
+            cold.reset()
+            self.pilot.__init__(self.pilot.path)
+            refresh.assert_called_with(self.pilot.path, "rotated")
+            self.assertFalse(self.pilot.monitor.enabled)
+        with patch("live_inbox.revoke", return_value=True) as revoke:
+            self.assertTrue((await self.post("disconnect")).json()["revoked"])
+            revoke.assert_called_once_with("rotated")
+        self.assertFalse(self.pilot.vault.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
+    async def test_missing_refresh_or_protection_failure(self):
+        await self.login(remember=True, refresh="")
+        self.assertFalse(self.pilot.token or self.pilot.vault.exists())
+        with patch("connection.protected", side_effect=OSError("private")):
+            await self.login(remember=True)
+        self.assertFalse(self.pilot.token or self.pilot.vault.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
+    async def test_renewal_and_browser_binding(self):
+        await self.login(remember=True)
+        self.pilot.limit(90)
+        old = self.pilot.expires
+        with patch("connection.renew", return_value=dict(access_token="second", expires_in=3000)) as refresh:
+            self.pilot.maintain()
+            self.pilot.expire(old)
+            self.pilot.maintain()
+            refresh.assert_called_once()
+        self.assertEqual(self.pilot.token, "second")
+        self.client.cookies.clear()
+        self.assertEqual((await self.post("renew")).status_code, 400)
+        self.assertEqual((await self.post("status")).status_code, 400)
+
+    @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
+    async def test_failure_redaction_and_retry(self):
+        await self.login(remember=True)
+        self.pilot.limit(90)
+        with patch("connection.renew", side_effect=httpx.ReadTimeout("private")) as refresh:
+            self.pilot.maintain()
+            self.pilot.maintain()
+            refresh.assert_called_once()
+        self.assertNotIn("private", (await self.post("status")).text)
+        self.pilot.expire(self.pilot.expires)
+        self.assertFalse(self.pilot.token)
+        with patch("connection.renew", return_value=dict(access_token="bad", scope="extra", expires_in=3600)):
+            self.assertFalse((await self.post("renew")).json()["connected"])
+        self.assertTrue(self.pilot.problem)
 
     async def test_pin_preview_skip_unchanged_and_refresh_on_removal(self):
         await self.login()

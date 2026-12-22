@@ -38,7 +38,7 @@ The [FastAPI server](dashboard_api.py) binds to loopback. It checks the host, or
 3. Choose **Load labels**, pick a custom label and select 1, 7 or 30 days. **Check messages** reads up to 50 [matching messages](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list). A later cancellation outside that selection may be missed. A failed or oversized check preserves the last complete preview. Check its timestamp. Open a proposal to fetch a short excerpt again.
 4. **Pause Gmail** blocks new reads. **Clear preview** forgets the results and labels. **Disconnect** also asks Google to revoke the project's grant. If revocation fails or the server closes first, remove access in [Google Account connections](https://myaccount.google.com/connections).
 
-The preview uses the real clock. Vigil never sends mail or writes message bodies to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The server holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
+The preview uses the real clock. Vigil never sends mail or writes message bodies to SQLite. It processes inline plain text or stripped HTML and skips attachments. Check the original for ambiguous dates and missing context. The default session holds the access token, labels and proposals in memory for up to one hour. Closing a tab alone leaves that session active. Use Disconnect before leaving a shared screen. Run the server as shown above to keep OAuth callback URLs out of access logs.
 
 ### Monitor saved deadlines and a reviewed selection
 
@@ -48,7 +48,18 @@ In **Live inbox**, **Monitor saved tasks** starts quiet checks every five second
 
 The [monitor](monitor.py) batches tasks eligible in the same check. SQLite reserves each task, deadline and snooze time before calling Windows PowerShell. The attempt and its outcome survive restarts until you forget the task. An edited deadline or new snooze can qualify again. A crash after reservation can lose a reminder. Vigil avoids repeating uncertain submissions. Windows settings can suppress a banner even after submission succeeds.
 
-Checks continue with the tab closed while the local server runs and the machine is awake. Clearing the preview stops the Gmail watch only. **Stop monitoring**, **Pause Gmail**, starting sign-in, disconnecting, session expiry and server shutdown turn off both checks and alerts. Settings start off after restart. There is no startup service or unattended token renewal.
+Checks continue with the tab closed while the local server runs and the machine is awake. **Stop monitoring** and **Pause Gmail** cancel automatic resume and stop both checks and alerts. **Clear preview** stops the watch and cancels automatic resume. Disconnecting clears the session. By default nothing resumes after shutdown.
+
+### Remember Gmail and resume a watch on Windows
+
+1. Before connecting, select **Remember Gmail** to request offline access with the same read-only permission. Vigil encrypts the refresh token, browser binding and local expiry with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in `%LOCALAPPDATA%\Vigil\connection.dpapi`. Processes running as your Windows user can decrypt it. Use a trusted machine and the same browser profile at `127.0.0.1`. Access tokens stay in server memory.
+2. Vigil renews access when the server starts and shortly before expiry. **Renew access** tests it immediately. A temporary failure delays retries by a minute. Google can require a new sign-in. [External projects in Testing](https://developers.google.com/identity/protocols/oauth2#expiration) normally receive seven-day refresh tokens for Gmail. Vigil stops using its saved grant after 29 days and removes it on expiry or next launch. Local expiry does not revoke Google access.
+3. To also restart monitoring, start the desired checks, review your alert choice and choose **Resume after restart**. This encrypts the current settings alongside the grant, including focus expiry and, for a watch, the label ID and name, account fingerprint, window and extraction method. A restart builds a fresh baseline without saving message IDs or previews. Local comparison still requires Ollama. **Disable resume** keeps the current session running. Changing the watch or desktop alert setting clears resume.
+4. To forget the connection, choose **Disconnect**. If you lose the browser cookie or Windows cannot unlock the file, stop the server, remove the project's access in [Google Account connections](https://myaccount.google.com/connections) and remove only `connection.dpapi` from the Vigil data folder. Saved tasks and the Desktop OAuth client are separate.
+
+### Optional launch at Windows sign-in
+
+Run `.\.venv\Scripts\python startup.py status` in this checkout. Use `startup.py enable` with the same interpreter to register the current checkout's `pythonw.exe` and dashboard in the current user's Run key. Use `startup.py disable` before moving the checkout. This starts only the local dashboard on the next sign-in. It does not launch Ollama, change your Gmail consent or turn monitoring on. Build the dashboard first, keep the checkout trusted and run one server at a time. Reload the browser after restarting the server.
 
 ### Keep your decisions across restarts
 

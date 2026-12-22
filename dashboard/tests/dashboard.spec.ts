@@ -31,6 +31,39 @@ test('monitoring survives a reload and stops explicitly', async ({ page }) => {
   await expect(button(page, 'Monitor saved tasks')).toBeVisible()
 })
 
+test('remembered access and restart preferences are independent', async ({ page }) => {
+  let enabled = false,
+    pinned = false
+  await page.route('**/api/inbox', async (route) => {
+    const { action } = route.request().postDataJSON()
+    if (action === 'monitor_start') enabled = true
+    if (action === 'pin') pinned = true
+    if (action === 'unpin') pinned = false
+    await route.fulfill({
+      json: {
+        configured: true,
+        connected: true,
+        remembered: true,
+        pinned,
+        version: 1,
+        expires: Date.now() / 1000 + 3000,
+        labels: {},
+        preview: null,
+        monitor: { enabled, desktop: false, watch: false, windows: true, ready: 0, held: 0, sent: 0 },
+      },
+    })
+  })
+  await button(page, 'Live inbox').click()
+  await button(page, 'Renew access').click()
+  await expect(page.getByText('Gmail access renewed.')).toBeVisible()
+  await expect(button(page, 'Resume after restart')).toHaveCount(0)
+  await button(page, 'Monitor saved tasks').click()
+  await button(page, 'Resume after restart').click()
+  await button(page, 'Disable resume').click()
+  await expect(button(page, 'Resume after restart')).toBeVisible()
+  await expect(button(page, 'Enable desktop alerts')).toBeVisible()
+})
+
 test('temporary dashboard cannot start Google sign-in', async ({ page }) => {
   await button(page, 'Live inbox').click()
   await expect(button(page, 'Check setup')).toBeVisible()

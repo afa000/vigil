@@ -8,6 +8,7 @@ __pycache__/
 *.sqlite*
 *.db
 *.log
+*.dpapi
 credentials*.json
 client_secret*.json
 *apps.googleusercontent.com*.json

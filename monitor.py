@@ -105,12 +105,13 @@ def lifespan_for(pilot):
             while not stop.wait(3 if mail else 5):
                 try:
                     if mail:
+                        pilot.maintain()
                         pilot.poll()
                     else:
                         with pilot.lock:
                             if not stop.is_set() and not pilot.paused:
                                 if pilot.expires and pilot.expires <= time.time():
-                                    pilot.reset()
+                                    pilot.expire(pilot.expires)
                                 pilot.monitor.tick(pilot.tasks, datetime.now(timezone.utc))
                 except Exception:
                     with pilot.lock:
