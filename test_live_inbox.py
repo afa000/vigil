@@ -138,6 +138,37 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
             exchange.assert_called_once()
         self.assertFalse(self.calls)
 
+    async def test_chat_only_returns_validated_topic(self):
+        from assistant_intent import MODEL
+        payload = {"question": "What needs review?", "previous": "plan"}
+        result = dict(done_reason="stop", model=MODEL, message=dict(content='{"topic":"review"}'))
+        with patch("assistant_intent.model_info"), patch("assistant_intent.local_api", return_value=result) as api:
+            reply = await self.client.post("/api/ask", json=payload)
+            self.assertEqual(reply.json(), dict(topic="review", method="Gemma"))
+            self.assertEqual(json.loads(api.call_args.args[1]["messages"][1]["content"]), payload)
+            result["message"]["content"] = '{"topic":"plan","action":"forget"}'
+            self.assertEqual((await self.client.post("/api/ask", json=payload)).json(),
+                             dict(topic="review", method="Rules"))
+            self.assertFalse(self.calls or self.pilot.tasks.path.exists())
+
+    async def test_chat_authorization_and_validation(self):
+        for data in [dict(question="  "), dict(question="a"*501), dict(question="ok", previous="unknown"),
+                     dict(question="ok", task_id="t")]:
+            self.assertEqual((await self.client.post("/api/ask", json=data)).status_code, 422)
+        data = dict(question="Anything due today?")
+        self.assertEqual((await self.client.post("/api/ask", headers={"X-Vigil":"bad"}, json=data)).status_code, 403)
+        await self.login()
+        self.client.cookies.clear()
+        self.assertEqual((await self.client.post("/api/ask", json=data)).status_code, 403)
+
+    async def test_offline_chat_does_not_return_private_errors(self):
+        with patch("assistant_intent.model_info", side_effect=RuntimeError("private")):
+            for text, topic in [("What is due today?", "today"), ("Why that one?", "why"),
+                                ("I have 30 minutes", "plan"), ("What is at risk?", "risk"),
+                                ("Any feedback?", "preferences"), ("What have I snoozed?", "snoozed")]:
+                response = await self.client.post("/api/ask", json=dict(question=text))
+                self.assertEqual(response.json(), {"method":"Rules", "topic":topic})
+
     async def test_reject_extra_permissions(self):
         await self.login([SCOPE, "unexpected"])
         self.assertFalse(self.pilot.token)

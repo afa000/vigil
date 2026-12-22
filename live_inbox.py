@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gmail_reader import Gmail, InboxError, scan
 from monitor import Monitor
+from assistant_intent import Question, classify
 import connection
 from connection import SCOPE
 from saved_tasks import SavedTasks, TaskError, fingerprint
@@ -457,6 +458,13 @@ class Pilot:
 
 
 def install(app, pilot):
+    @app.post("/api/ask")
+    def ask(query: Question, request: Request):
+        with pilot.lock:
+            if pilot.owner and request.cookies.get(COOKIE) != pilot.owner:
+                raise HTTPException(403, "Use the browser connected to Vigil.")
+        return classify(query)
+
     @app.post("/api/inbox")
     def inbox(cmd: LiveCommand, request: Request, response: Response):
         try:

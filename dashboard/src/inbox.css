@@ -1,6 +1,76 @@
 .live .banner {
   margin: 0;
 }
+.assistant [role='log'] {
+  max-height: min(48vh, 460px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.assistant .turn {
+  padding: 6px 8px 6px 0;
+}
+.assistant .turn p {
+  margin: 6px 0 12px;
+}
+.assistant .turn .question {
+  margin: 12px 0 14px auto;
+  background: #f0eeff;
+  color: #413786;
+  border-radius: 16px 16px 3px 16px;
+  padding: 10px 15px;
+  width: fit-content;
+  max-width: 88%;
+}
+.assistant ol {
+  margin: 8px 0;
+  padding-left: 24px;
+}
+.assistant li {
+  padding: 5px 0 9px;
+}
+.assistant li::marker {
+  color: var(--purple);
+  font-weight: 700;
+}
+.assistant li button {
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.assistant li small {
+  margin: 4px 0;
+}
+.assistant .suggestions,
+.assistant form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.assistant .suggestions {
+  flex-wrap: wrap;
+}
+.assistant .suggestions button {
+  font-size: 13px;
+  white-space: normal;
+  padding: 7px 11px;
+  height: auto;
+}
+.assistant input,
+.assistant select {
+  min-width: 0;
+  flex: 1;
+  padding: 12px;
+  background: white;
+  border: 1px solid #cdd1e0;
+  border-radius: 11px;
+  font: inherit;
+}
+.assistant form button {
+  height: 44px;
+  width: 44px;
+  flex: none;
+}
 .preferencePanel {
   background: #f5f4ff;
   border-radius: 14px;

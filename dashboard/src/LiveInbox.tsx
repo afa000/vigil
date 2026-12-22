@@ -17,6 +17,7 @@ import {
 import { Modal } from './ui'
 import Dusk from './Dusk'
 import Briefing from './Briefing'
+import Assistant from './Assistant'
 import SavedTasks, { type Saved, type Changes } from './SavedTasks'
 import './inbox.css'
 
@@ -32,7 +33,7 @@ type Proposal = {
   failed?: boolean
   task?: boolean
 }
-type Session = {
+export type Session = {
   remembered?: boolean
   pinned?: boolean
   problem?: string
@@ -298,6 +299,21 @@ export default function LiveInbox({ token }: { token: string }) {
         </p>
       )}
       {!session && !error && <p>Checking connection…</p>}
+      {session && (
+        <Assistant
+          key={JSON.stringify([
+            session.connected,
+            preview?.checked,
+            session.tasks?.map((t) => [t.id, t.revision]),
+          ])}
+          token={token}
+          session={session}
+          busy={busy}
+          rate={(task, feedback) =>
+            void act('rate', 0, { task_id: task.id, revision: task.revision, feedback })
+          }
+        />
+      )}
       {session && (
         <Briefing
           tasks={session.tasks ?? []}
@@ -637,7 +653,9 @@ export default function LiveInbox({ token }: { token: string }) {
             </small>
           </section>
           <section className="card inboxBox">
-            <h2>{comparison ? 'Rules and local model' : 'Reminder preview'}</h2>
+            <h2 id="mail-preview" tabIndex={-1}>
+              {comparison ? 'Rules and local model' : 'Reminder preview'}
+            </h2>
             {preview ? (
               <>
                 <p>
