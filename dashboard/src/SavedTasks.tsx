@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Modal } from './ui'
+import { type Rating, labels } from './preferences'
 
 export type Saved = {
   id: string
@@ -12,8 +13,11 @@ export type Saved = {
   wake: string | null
   important?: boolean
   minutes?: number | null
+  feedback?: Rating | null
+  rated_at?: string | null
 }
 export type Changes = {
+  feedback?: Rating | 'clear'
   title?: string
   due?: string | null
   wake?: string
@@ -68,7 +72,17 @@ export default function SavedTasks({
                   : 'No deadline'}
             {task.important && ' · Important'}
             {task.minutes && ' · ' + task.minutes + ' min'}
+            {task.feedback && ' · ' + labels[task.feedback]}
           </small>
+          {task.feedback && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => change(task, 'rate', { feedback: 'clear' })}
+            >
+              Clear feedback
+            </button>
+          )}
         </div>
         <div className="evidenceLinks">
           {task.state === 'active' ? (

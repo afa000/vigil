@@ -1,6 +1,43 @@
 .live .banner {
   margin: 0;
 }
+.preferencePanel {
+  background: #f5f4ff;
+  border-radius: 14px;
+  padding: 16px;
+  margin-top: 16px;
+}
+.preferencePanel > small {
+  display: block;
+  margin-top: 8px;
+}
+.briefing .preferencePanel summary {
+  margin-top: 10px;
+}
+.taskFeedback {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.taskFeedback select {
+  padding: 7px 10px;
+  background: white;
+  color: #5143a0;
+  border: 1px solid #cbc8ee;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  max-width: 100%;
+}
+.briefReview .taskFeedback {
+  flex-basis: 100%;
+}
+.briefReview .spread + .spread {
+  border-top: 1px solid #e4e6f0;
+}
 .briefing ol {
   list-style: none;
   padding: 0;

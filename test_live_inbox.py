@@ -283,6 +283,27 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.pilot.preview, original)
         self.assertFalse(self.pilot.monitor.enabled)
 
+    async def test_feedback_replaces_without_changing_deadlines_and_can_be_cleared(self):
+        await self.login()
+        await self.post("labels")
+        await self.post("check", label="L")
+        saved, = (await self.post("save")).json()["tasks"]
+        self.pilot.reset()
+        key = dict(task_id=saved["id"], revision=saved["revision"])
+        self.assertEqual((await self.post("rate", **key, feedback="invalid")).status_code, 422)
+        self.assertEqual((await self.post("rate", **key)).status_code, 409)
+        for rating in ["now", "later", "irrelevant", "incorrect", "clear", "now"]:
+            current, = (await self.post("rate", **key, feedback=rating)).json()["tasks"]
+            self.assertEqual(current["feedback"], None if rating == "clear" else rating)
+            self.assertEqual(current["state"], saved["state"])
+            self.assertEqual(current["due"], saved["due"])
+            self.assertEqual((await self.post("rate", **key, feedback="later")).status_code, 409)
+            self.assertEqual(Pilot(self.pilot.path).status()["tasks"], [current])
+            key["revision"] = current["revision"]
+        await self.post("forget", **key)
+        with self.pilot.tasks.transaction() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM feedback").fetchone()[0], 0)
+
     async def test_priority_fields_follow_task_revision_and_forget(self):
         await self.login()
         await self.post("labels")

@@ -54,6 +54,23 @@ For example, a 90-minute assessment is due in two hours and a 10-minute confirma
 
 The whole-list start assumes uninterrupted work and appears only when all upcoming tasks have estimates and fit. Missing estimates contribute zero to the conflict calculation. Breaks and calendar events are excluded. This on-screen briefing requires no model, additional Gmail reads or scheduled notifications. It never changes the deadline alert policy.
 
+### Personalize the briefing
+
+In **Live inbox → Daily briefing**, choose **Give feedback** beside a saved task. Select **Preview my order** to see changes in position and the evidence behind them. **Show standard order** or a reload returns to the default ranking. With no active tasks, use **See an example** and mark the portfolio task **Useful now**. Close the example to discard practice ratings.
+
+| Feedback | Effect in the preview |
+| --- | --- |
+| Useful now | Favor this item in its group. |
+| Later | Lower its priority without snoozing it. |
+| Irrelevant | Place it below Later without dismissing it. |
+| Incorrect fact | Flag a possible error for manual correction and exclude the rating from learning. |
+
+The [preference model](dashboard/src/preferences.ts) estimates how often you find a task useful now by action category. Each task contributes at most one current rating. For unrated work, fewer than two eligible examples give a neutral score. Otherwise the score is `(useful now + 1) / (eligible ratings + 2) - 0.5`. The extra counts soften small samples. Both Later and Irrelevant count as negative observations for similar tasks. Direct choices take precedence over inferred preferences. Completion, dismissal, snoozing and model outputs never generate ratings.
+
+Reviews stay separate from dated work. A preference can reorder peers with equal importance in the same time group outside the urgent hour. The preview keeps the standard schedule when either ordering triggers deadline protection. It cannot change notification policy, task status or times.
+
+**Privacy and control.** Ratings and their timestamps live in the same unencrypted local database as saved tasks. They are shared across this dashboard’s users and connected accounts. They remain after sign-out and completion. Changing a rating replaces the old one. Use **Clear feedback** on a saved task to remove it, including from history. **Forget** removes the task and its rating. Predictions are computed locally without sending votes to a model service. The preview is experimental. Compare it with the standard order on subsequent unrated tasks before drawing conclusions about quality.
+
 ### Monitor saved deadlines and a reviewed selection
 
 In **Live inbox**, **Monitor saved tasks** starts quiet checks every five seconds, even while signed out. **Watch this selection** also checks Gmail immediately and every five minutes using the last preview's label, rolling time window and extraction method. New matches can enter that window. Stop watching before changing the selection. An unchanged set of message IDs skips body reads and inference. Preview decisions still reflect the last full scan. A change rebuilds the preview within the same message limits. If a check fails, review the previous preview and try a manual scan. A sixth matching message exceeds the local comparison limit.

@@ -52,6 +52,10 @@ class SavedTasks:
                 task TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
                 important INTEGER NOT NULL CHECK(important IN (0,1)),
                 minutes INTEGER CHECK(minutes BETWEEN 1 AND 1440))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS feedback (
+                task TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+                rating TEXT NOT NULL CHECK(rating IN ('now','later','irrelevant','incorrect')),
+                rated_at TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS links (
                 fingerprint TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE)""")
             db.execute("""CREATE TABLE IF NOT EXISTS attempts (
@@ -65,8 +69,9 @@ class SavedTasks:
             return [], preview
         with self.transaction() as db:
             tasks = [dict(row, important=bool(row["important"])) for row in db.execute(
-                """SELECT t.*, p.important, p.minutes FROM tasks t
+                """SELECT t.*, p.important, p.minutes, f.rating AS feedback, f.rated_at FROM tasks t
                    LEFT JOIN planning p ON t.id=p.task
+                   LEFT JOIN feedback f ON t.id=f.task
                    ORDER BY state, due IS NULL, due, t.rowid""")]
             if preview and account:
                 links = dict(db.execute("SELECT fingerprint,task FROM links"))
@@ -99,6 +104,17 @@ class SavedTasks:
                              (cmd.task_id, cmd.revision)).fetchone()
             if not row:
                 raise TaskError("This task changed. Refresh before editing it.")
+            if cmd.action == "rate":
+                if cmd.feedback == "clear":
+                    db.execute("DELETE FROM feedback WHERE task=?", (cmd.task_id,))
+                elif cmd.feedback:
+                    db.execute("""INSERT INTO feedback VALUES(?,?,?)
+                        ON CONFLICT(task) DO UPDATE SET rating=excluded.rating, rated_at=excluded.rated_at""",
+                               (cmd.task_id, cmd.feedback, datetime.now(timezone.utc).isoformat()))
+                else:
+                    raise TaskError("Choose a rating or clear the previous one.")
+                db.execute("UPDATE tasks SET revision=revision+1 WHERE id=?", (cmd.task_id,))
+                return
             if cmd.action == "forget":
                 db.execute("DELETE FROM tasks WHERE id=?", (cmd.task_id,))
                 return
