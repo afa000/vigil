@@ -102,14 +102,19 @@ def run(script, data):
         raise HTTPException(503, "Check Windows English speech support or use text chat.") from None
 
 
-def whisper_text(data):
+def whisper_text(data, *, required=False):
+    unavailable = HTTPException(503, "Hands-free needs local Whisper. Try hold to talk.")
     if os.name != "nt" or not os.environ.get("LOCALAPPDATA"):
+        if required:
+            raise unavailable
         return None
     folder = Path(os.environ["LOCALAPPDATA"]) / "Vigil" / "WhisperTrial"
     exe = folder / "cpu/Release/whisper-cli.exe"
     model = folder / "base.bin"
     try:
         if not exe.is_file() or not model.is_file():
+            if required:
+                raise unavailable
             return None
         stream = io.BytesIO()
         with wave.open(stream, "wb") as output:
@@ -125,6 +130,8 @@ def whisper_text(data):
             timeout=12, check=True)
         text = " ".join(result.stdout.decode("utf-8").split())
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        if required:
+            raise unavailable from None
         return None
     if len(text) > 500 or not any(c.isalnum() for c in text):
         return None
@@ -147,6 +154,27 @@ def recognize(data):
     if not text or len(text) > 500:
         raise HTTPException(422, "Speech was unclear. Try again or type your question.")
     return {"transcript": text.replace("thirty minutes", "30 minutes"), "recognizer": engine}
+
+
+def wake(data):
+    """Only return words following a leading wake phrase. Ignore unrelated utterances."""
+    if not 6400 <= len(data) <= MAX_BYTES or len(data) % 2:
+        raise HTTPException(400, "Invalid microphone clip.")
+    if not any(data):
+        return {"action": "ignore"}
+    # Windows dictation can bias a non-match toward a supported question.
+    # Hands-free mode uses Whisper only and never retries on a different engine.
+    with speech_slot():
+        text = whisper_text(data, required=True)
+    match = re.match(r"^hey[\s,!.?-]+vigil(?=$|[\s,.!?:-])", text or "", re.I)
+    if not match:
+        return {"action": "ignore"}
+    question = text[match.end():].lstrip(" \t,.!?:-")
+    if not question:
+        return {"action": "repeat"}
+    if question.rstrip(" .!?").casefold() in ("stop", "stop listening", "cancel"):
+        return {"action": "stop"}
+    return {"action": "ask", "question": question.replace("thirty minutes", "30 minutes")}
 
 
 def synthesize(data):
@@ -174,7 +202,7 @@ def synthesize(data):
 
 
 async def process(request: Request, operation: str):
-    listen = operation == "listen"
+    listen = operation in ("listen", "wake")
     if not listen and operation != "speak":
         raise HTTPException(404)
     expected = "application/octet-stream" if listen else "text/plain"
@@ -186,4 +214,5 @@ async def process(request: Request, operation: str):
         if len(data) + len(chunk) > limit:
             raise HTTPException(413, "Voice input is too long.")
         data.extend(chunk)
-    return await run_in_threadpool(recognize if listen else synthesize, bytes(data))
+    handler = {"listen": recognize, "wake": wake, "speak": synthesize}[operation]
+    return await run_in_threadpool(handler, bytes(data))

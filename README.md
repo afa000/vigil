@@ -67,7 +67,19 @@ On Windows with the US English desktop speech recognizer and a local voice insta
 3. Check the editable question, correct any mistakes and select **Send question**. Try “What about the second one?” as a follow-up.
 4. Choose **Read reply** to hear the latest answer summary. It can include private task details. **Stop speaking** or Escape ends playback.
 
-The [browser](dashboard/src/Voice.tsx) sends mono 16 kHz PCM to the loopback server. The [speech service](voice.py) processes recordings through in-memory pipes. Vigil saves no audio files. Only submitted questions enter the existing chat flow. There is no wake word or background listener. Typing stays available if voice fails.
+The [browser](dashboard/src/Voice.tsx) sends mono 16 kHz PCM to the loopback server. The [speech service](voice.py) processes recordings through in-memory pipes. Vigil saves no audio files. Hold-to-talk drafts require review and submission. Typing stays available if voice fails.
+
+#### Hands-free questions
+
+With local Whisper installed, choose **Enable hands-free** in a private setting. Keep the dashboard focused. Stay quiet while Vigil samples room noise, then wait for **Listening**.
+
+1. Say “Hey Vigil, what needs review?” as one utterance. Pause at the end. The question is submitted automatically and the answer summary plays aloud.
+2. Wait for **Listening** again. Say “Hey Vigil, what about the second one?” Include the wake phrase every turn. A wake phrase on its own prompts you to repeat the full question.
+3. Use **Stop listening** or Escape at any time. While listening you can also say “Hey Vigil, stop listening.” Switching tabs, losing focus or leaving the view stops capture. Each session ends after five minutes and requires a fresh opt-in.
+
+**Privacy and limitations.** While enabled, the [browser detector](dashboard/src/utterance.ts) buffers nearby sound and sends speech-like clips to local Whisper, including speech without the wake phrase. The server checks the start of the transcript and discards nonmatches. Only the question after a match reaches the assistant. Anyone nearby or a recording could trigger a reply, which may include private details. There is no speaker verification. The microphone pauses during transcription, chat and playback. Use the button or Escape to interrupt playback.
+
+This uses transcription after a pause, so noise, long pauses and misheard names can cause missed or unintended activations. Continuous clips reaching 12 seconds are discarded. Hands-free requires Whisper and stops on recognizer failure. Hold to talk retains the Windows fallback.
 
 #### Local Whisper recognition
 

@@ -23,7 +23,7 @@ export default function Assistant({ session, token, busy, rate }: Props) {
   const request = useRef<AbortController | null>(null)
   const log = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
-  const voice = useVoice(token, busy || pending, draft, setDraft, last?.response.text)
+  const voice = useVoice(token, busy || pending, draft, setDraft, last?.response.text, ask)
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
@@ -36,11 +36,16 @@ export default function Assistant({ session, token, busy, rate }: Props) {
     setDraft('')
     setIssue('')
   }
-  async function ask(value: string) {
+  async function ask(value: string, handsFree?: AbortSignal): Promise<string | undefined> {
     const question = value.trim()
-    if (!question || pending || busy || voice.capturing) return
-    voice.stop()
+    if (!question || pending || busy || (!handsFree && voice.capturing)) return
+    if (!handsFree) voice.stop()
     const controller = new AbortController()
+    const cancel = () => {
+      controller.abort()
+      setPending(false)
+    }
+    handsFree?.addEventListener('abort', cancel)
     request.current = controller
     setPending(true)
     setIssue('')
@@ -57,12 +62,14 @@ export default function Assistant({ session, token, busy, rate }: Props) {
       if (controller.signal.aborted) return
       const response = answer(session, question, topic, last?.response)
       setTurns([...turns.slice(-7), { question, response, topic, method }])
+      return response.text
     } catch {
       if (!controller.signal.aborted) {
         setIssue('Could not reach Vigil. Refresh the dashboard and try again.')
         setDraft(question)
       }
     } finally {
+      handsFree?.removeEventListener('abort', cancel)
       if (!controller.signal.aborted) setPending(false)
     }
   }
@@ -105,7 +112,7 @@ export default function Assistant({ session, token, busy, rate }: Props) {
                     {turn === last && r.task && (
                       <button
                         className="link"
-                        disabled={busy || pending}
+                        disabled={busy || pending || voice.capturing}
                         onClick={() =>
                           setConfirmation({ task: r.task!, rating: r.task?.feedback ?? 'now' })
                         }

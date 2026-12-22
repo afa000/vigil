@@ -429,6 +429,88 @@ test('overview fits desktop, tablet and phone widths', async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
 })
+
+function silence(samples: number) {
+  const wav = Buffer.alloc(samples * 2 + 44)
+  wav.write('RIFF')
+  wav.writeUInt32LE(wav.length - 8, 4)
+  wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20)
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(16000, 24)
+  wav.writeUInt32LE(32000, 28)
+  wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34)
+  wav.write('data', 36)
+  wav.writeUInt32LE(wav.length - 44, 40)
+
+  return wav
+}
+
+test('hands-free gates questions, pauses during speech, resumes and stops', async ({ page }) => {
+  await button(page, 'Live inbox').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext()
+      const dest = ctx.createMediaStreamDestination()
+      const pulse = () => {
+        const osc = ctx.createOscillator()
+        osc.connect(dest)
+        osc.start()
+        osc.stop(ctx.currentTime + 0.45)
+      }
+      Object.assign(window, { pulse, track: dest.stream.getAudioTracks()[0] })
+      return dest.stream
+    }
+  })
+  const pulse = () => page.evaluate(() => Reflect.get(window, 'pulse')())
+  const enabled = () => page.evaluate(() => Reflect.get(window, 'track').enabled)
+  const ready = page.getByText(/^Listening for/)
+  let clips = 0,
+    plays = 0
+  const questions: string[] = []
+  await page.route('**/api/voice/wake', async (route) => {
+    clips++
+    const question = clips === 2 ? 'What needs review?' : 'What about the second one?'
+    await route.fulfill({ json: clips === 1 ? { action: 'ignore' } : { action: 'ask', question } })
+  })
+  await page.route('**/api/ask', async (route) => {
+    const { question, previous } = route.request().postDataJSON()
+    if (questions.length) expect(previous).toBe('review')
+    questions.push(question)
+    await route.fulfill({ json: { topic: questions.length === 1 ? 'review' : 'why', method: 'rules' } })
+  })
+  await page.route('**/api/voice/speak', async (route) => {
+    expect(await enabled()).toBe(false)
+    plays++
+    await route.fulfill({ contentType: 'audio/wav', body: silence(1600) })
+  })
+  expect(await page.evaluate(() => Reflect.has(window, 'track'))).toBeFalsy()
+  await button(page, 'Enable hands-free').click()
+  await expect(ready).toBeVisible()
+  await pulse()
+  await expect.poll(() => clips).toBe(1)
+  await expect(ready).toBeVisible()
+  expect(questions).toEqual([])
+  for (const count of [1, 2]) {
+    await pulse()
+    await expect.poll(() => plays).toBe(count)
+    await expect(ready).toBeVisible()
+    expect(await enabled()).toBe(true)
+  }
+  expect(questions).toEqual(['What needs review?', 'What about the second one?'])
+  await page.keyboard.press('Escape')
+  expect(await page.evaluate(() => Reflect.get(window, 'track').readyState)).toBe('ended')
+  await button(page, 'Enable hands-free').click()
+  await expect(ready).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(button(page, 'Enable hands-free')).toBeVisible()
+  expect(await page.evaluate(() => Reflect.get(window, 'track').readyState)).toBe('ended')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
 test('push to talk stops the track, waits for review and only reads on demand', async ({ page }) => {
   await button(page, 'Live inbox').click()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -458,20 +540,7 @@ test('push to talk stops the track, waits for review and only reads on demand', 
   })
   await page.route('**/api/voice/speak', async (route) => {
     plays++
-    const wav = Buffer.alloc(320044)
-    wav.write('RIFF')
-    wav.writeUInt32LE(wav.length - 8, 4)
-    wav.write('WAVEfmt ', 8)
-    wav.writeUInt32LE(16, 16)
-    wav.writeUInt16LE(1, 20)
-    wav.writeUInt16LE(1, 22)
-    wav.writeUInt32LE(16000, 24)
-    wav.writeUInt32LE(32000, 28)
-    wav.writeUInt16LE(2, 32)
-    wav.writeUInt16LE(16, 34)
-    wav.write('data', 36)
-    wav.writeUInt32LE(wav.length - 44, 40)
-    await route.fulfill({ contentType: 'audio/wav', body: wav })
+    await route.fulfill({ contentType: 'audio/wav', body: silence(160000) })
   })
   const mic = button(page, 'Hold to talk')
   await mic.hover()

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square, Volume2 } from 'lucide-react'
+import { levelOf, utterance } from './utterance'
 
 type Job = {
   controller: AbortController
@@ -21,12 +22,18 @@ export function useVoice(
   draft: string,
   setDraft: (value: string) => void,
   reply?: string,
+  ask?: (question: string, signal: AbortSignal) => Promise<string | undefined>,
 ) {
   const current = useRef<Job | null>(null)
+  const latestAsk = useRef(ask)
+  useEffect(() => {
+    latestAsk.current = ask
+  }, [ask])
+  const [handsFree, setHandsFree] = useState(false)
   const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'processing' | 'speaking'>('idle')
   const [note, setNote] = useState('')
   const holding = phase === 'starting' || phase === 'listening'
-  const capturing = holding || phase === 'processing'
+  const capturing = handsFree || holding || phase === 'processing'
 
   function stop(message = '') {
     const job = current.current
@@ -36,6 +43,7 @@ export function useVoice(
       close(job)
     }
     setPhase('idle')
+    setHandsFree(false)
     setNote(message)
   }
 
@@ -57,9 +65,9 @@ export function useVoice(
     }
   }, [])
 
-  async function post(job: Job, body: string | Blob) {
+  async function post(job: Job, body: string | Blob, wake = false) {
     const speak = typeof body === 'string'
-    const res = await fetch('/api/voice/' + (speak ? 'speak' : 'listen'), {
+    const res = await fetch('/api/voice/' + (speak ? 'speak' : wake ? 'wake' : 'listen'), {
       method: 'POST',
       body,
       signal: job.controller.signal,
@@ -73,7 +81,76 @@ export function useVoice(
     return res
   }
 
-  async function start(speak = false) {
+  async function play(job: Job, text: string, ended: () => void) {
+    const response = await post(job, text)
+    const context = job.context
+    const buffer = await context.decodeAudioData(await response.arrayBuffer())
+    if (current.current !== job) return
+    const source = context.createBufferSource()
+    source.buffer = buffer
+    source.connect(context.destination)
+    source.onended = () => {
+      if (current.current === job) ended()
+    }
+    source.start()
+  }
+
+  function listenForWake(job: Job, node: AudioWorkletNode) {
+    const track = job.stream!.getAudioTracks()[0]
+    const ready = 'Listening for “Hey Vigil” · Esc to stop'
+    let floor = 0
+    track.onended = () => {
+      if (current.current === job) stop('Microphone disconnected.')
+    }
+    job.timer = window.setTimeout(() => stop('Hands-free ended after five minutes.'), 300000)
+    function arm(message = ready) {
+      if (current.current !== job) return
+      setNote(message)
+      const collect = utterance(floor, () => setNote('Hearing speech… Pause after your question.'))
+      track.enabled = true
+      node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+        if (current.current !== job) return
+        const clip = collect(data)
+        if (clip === undefined) return
+        node.port.onmessage = null
+        track.enabled = false
+        if (!clip) return arm()
+        void respond(clip)
+      }
+    }
+    async function respond(clip: Blob) {
+      try {
+        setNote('Checking for “Hey Vigil” locally…')
+        const res = await post(job, clip, true)
+        const { action, question } = await res.json()
+        if (current.current !== job) return
+        if (action === 'stop') return stop('Hands-free off.')
+        if (action === 'repeat') return arm('Say “Hey Vigil” and your question together.')
+        if (action !== 'ask' || !question) return arm(ready + ' · Last clip ignored')
+        setNote('Microphone paused · Getting your answer…')
+        const text = await latestAsk.current?.(question, job.controller.signal)
+        if (current.current !== job) return
+        if (!text) return stop('Hands-free paused. Try again.')
+        setNote('Microphone paused · Speaking…')
+        await play(job, text, () => window.setTimeout(() => arm(), 350))
+      } catch {
+        if (current.current === job) stop('Hands-free interrupted. Try hold to talk.')
+      }
+    }
+    setNote('Checking room noise… Wait for Listening.')
+    const levels: number[] = []
+    node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+      if (current.current !== job) return
+      levels.push(levelOf(new Int16Array(data)))
+      if (levels.length === 90) {
+        levels.sort((a, b) => a - b)
+        floor = levels[54]
+        arm()
+      }
+    }
+  }
+
+  async function start(speak = false, wake = false) {
     if (disabled || current.current || (!speak && draft)) return
     setNote('')
     let job: Job
@@ -84,29 +161,25 @@ export function useVoice(
       return
     }
     current.current = job
+    setHandsFree(wake)
     const context = job.context
     setPhase(speak ? 'speaking' : 'starting')
     try {
       await context.resume()
       if (current.current !== job) return
       if (speak && reply) {
-        const response = await post(job, reply)
-        const buffer = await context.decodeAudioData(await response.arrayBuffer())
-        if (current.current !== job) return
-        const source = context.createBufferSource()
-        source.buffer = buffer
-        source.connect(context.destination)
-        source.onended = () => {
-          if (current.current === job) stop()
-        }
-        source.start()
-        return
+        return await play(job, reply, () => stop())
       }
       await context.audioWorklet.addModule('/capture.js')
       if (current.current !== job) return
       job.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
       if (current.current !== job) return close(job)
       const node = new AudioWorkletNode(context, 'capture')
+      if (wake) {
+        context.createMediaStreamSource(job.stream).connect(node).connect(context.destination)
+        setPhase('idle')
+        return listenForWake(job, node)
+      }
       const chunks: ArrayBuffer[] = []
       let size = 0
       const finish = async () => {
@@ -156,7 +229,7 @@ export function useVoice(
       <button
         type="button"
         className="secondary talk"
-        disabled={!holding && (disabled || !!draft || phase !== 'idle')}
+        disabled={handsFree || (!holding && (disabled || !!draft || phase !== 'idle'))}
         aria-pressed={holding}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return
@@ -186,6 +259,21 @@ export function useVoice(
       >
         <Mic /> Hold to talk
       </button>
+      <button
+        type="button"
+        className="secondary talk"
+        aria-pressed={handsFree}
+        disabled={!handsFree && (disabled || !!draft || phase !== 'idle')}
+        onClick={() => (handsFree ? stop('Hands-free off.') : void start(false, true))}
+      >
+        {handsFree ? (
+          <>
+            <Square /> Stop listening
+          </>
+        ) : (
+          'Enable hands-free'
+        )}
+      </button>
       {reply && (
         <button
           className="secondary"
@@ -214,6 +302,10 @@ export function useVoice(
                 ? 'Reading the latest reply…'
                 : note ||
                   (draft ? 'Clear the question to use voice.' : 'Local English speech · 12 seconds max')}
+      </small>
+      <small className="wakeHint">
+        Say “Hey Vigil, what needs review?” in one breath. Hands-free listens for five minutes in this tab.
+        Nearby speech is transcribed locally. Matching questions send automatically and replies play aloud.
       </small>
     </div>
   )
