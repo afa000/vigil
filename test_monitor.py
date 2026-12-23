@@ -51,6 +51,21 @@ class MonitoringTests(unittest.TestCase):
             db.execute("DELETE FROM tasks")
             self.assertEqual(db.execute("SELECT count(*) FROM attempts").fetchone()[0], 0)
 
+    def test_personal_reminder_alerts_at_time_once_and_respects_focus(self):
+        self.add("personal", 30)
+        with self.store.transaction() as db:
+            db.execute("UPDATE tasks SET action='Personal reminder'")
+        self.m.enabled = self.m.desktop = True
+        self.tick(29)
+        self.notify.assert_not_called()
+        self.m.focus = self.now.timestamp() + 31 * 60
+        self.tick(30)
+        self.assertEqual(self.m.held, 1)
+        self.notify.assert_not_called()
+        self.tick(31)
+        self.tick(32)
+        self.notify.assert_called_once_with()
+
     def test_ineligible_and_uncertain_submission(self):
         self.add("a", 10, wake=5)
         self.add("b", None)

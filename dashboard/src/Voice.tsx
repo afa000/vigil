@@ -22,7 +22,11 @@ export function useVoice(
   draft: string,
   setDraft: (value: string) => void,
   reply?: string,
-  ask?: (question: string, signal: AbortSignal) => Promise<string | undefined>,
+  ask?: (
+    question: string,
+    signal: AbortSignal,
+  ) => Promise<{ text: string; stopAfter: boolean } | undefined>,
+  review = false,
 ) {
   const current = useRef<Job | null>(null)
   const latestAsk = useRef(ask)
@@ -128,11 +132,15 @@ export function useVoice(
         if (action === 'repeat') return arm('Say “Hey Vigil” and your question together.')
         if (action !== 'ask' || !question) return arm(ready + ' · Last clip ignored')
         setNote('Microphone paused · Getting your answer…')
-        const text = await latestAsk.current?.(question, job.controller.signal)
+        const result = await latestAsk.current?.(question, job.controller.signal)
         if (current.current !== job) return
-        if (!text) return stop('Hands-free paused. Try again.')
+        if (!result) return stop('Hands-free paused. Try again.')
         setNote('Microphone paused · Speaking…')
-        await play(job, text, () => window.setTimeout(() => arm(), 350))
+        await play(job, result.text, () =>
+          result.stopAfter
+            ? stop('Hands-free off. Review your change.')
+            : window.setTimeout(() => arm(), 350),
+        )
       } catch {
         if (current.current === job) stop('Hands-free interrupted. Try hold to talk.')
       }
@@ -151,7 +159,7 @@ export function useVoice(
   }
 
   async function start(speak = false, wake = false) {
-    if (disabled || current.current || (!speak && draft)) return
+    if (disabled || current.current || (!speak && (draft || review))) return
     setNote('')
     let job: Job
     try {
@@ -231,7 +239,7 @@ export function useVoice(
       <button
         type="button"
         className="secondary talk"
-        disabled={handsFree || (!holding && (disabled || !!draft || phase !== 'idle'))}
+        disabled={review || handsFree || (!holding && (disabled || !!draft || phase !== 'idle'))}
         aria-pressed={holding}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return
@@ -265,7 +273,7 @@ export function useVoice(
         type="button"
         className="secondary talk"
         aria-pressed={handsFree}
-        disabled={!handsFree && (disabled || !!draft || phase !== 'idle')}
+        disabled={!handsFree && (disabled || review || !!draft || phase !== 'idle')}
         onClick={() => (handsFree ? stop('Hands-free off.') : void start(false, true))}
       >
         {handsFree ? (

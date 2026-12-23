@@ -48,7 +48,7 @@ export function answer(
   }
   if (topic === 'help')
     return reply(
-      'I can explain saved tasks, timing, preferences and the last email preview. I can’t send mail or change tasks from a message. Ask “What should I do next?”',
+      'I can explain tasks or prepare changes for confirmation. I can’t send mail. Try “Remind me to practice in 20 minutes.”',
     )
   if (topic === 'why') {
     if (!previous?.refs.length) return reply('Ask for a task list first, then ask about a numbered item.')

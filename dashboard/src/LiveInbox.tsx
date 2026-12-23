@@ -131,7 +131,7 @@ export default function LiveInbox({ token }: { token: string }) {
   async function act(
     action: string,
     index = 0,
-    fields: Changes & { task_id?: string; revision?: number } = {},
+    fields: Changes & { task_id?: string; revision?: number; version?: number } = {},
   ) {
     setBusy(true)
     setComparing(action === 'compare')
@@ -180,6 +180,10 @@ export default function LiveInbox({ token }: { token: string }) {
         return
       }
       setSession(body)
+      if (action === 'remind') setMessage('Personal reminder saved on this computer.')
+      if (action === 'focus_on')
+        setMessage('Focus active until ' + localTime(body.monitor.focus * 1000) + '.')
+      if (action === 'focus_off') setMessage('Focus ended.')
       if (action === 'renew' && !body.problem) setMessage('Gmail access renewed.')
       if (action === 'rate')
         setMessage(fields.feedback === 'clear' ? 'Feedback cleared.' : 'Feedback saved on this computer.')
@@ -309,6 +313,7 @@ export default function LiveInbox({ token }: { token: string }) {
           token={token}
           session={session}
           busy={busy}
+          apply={({ action, ...fields }) => void act(action, 0, fields)}
           rate={(task, feedback) =>
             void act('rate', 0, { task_id: task.id, revision: task.revision, feedback })
           }
@@ -378,7 +383,8 @@ export default function LiveInbox({ token }: { token: string }) {
           </div>
           <p>
             Check saved deadlines every 5 seconds while the local server runs, even with this tab closed.
-            Only active tasks due within an hour can trigger a generic Windows alert.
+            Deadlines can alert up to an hour early. Personal reminders alert at their scheduled time or the
+            next eligible check.
           </p>
           {m.enabled && (
             <>

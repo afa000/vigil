@@ -6,6 +6,8 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
 
+REMINDER = "Personal reminder"
+
 
 class TaskError(ValueError):
     pass
@@ -97,6 +99,18 @@ class SavedTasks:
                                [(key, uid) for key in keys(account, preview, group)])
         except sqlite3.IntegrityError:
             raise TaskError("A matching decision exists. Refresh to review it.") from None
+
+    def remind(self, title, due):
+        title = title.strip()
+        due = instant(due)
+        if not title or not due or datetime.fromisoformat(due) <= datetime.now(timezone.utc):
+            raise TaskError("Choose a title and a future reminder time.")
+        with self.transaction() as db:
+            if db.execute("SELECT 1 FROM tasks WHERE action=? AND title=? COLLATE NOCASE "
+                          "AND due=? AND state='active'", (REMINDER, title, due)).fetchone():
+                raise TaskError("This reminder already exists. Refresh to check your tasks.")
+            db.execute("INSERT INTO tasks VALUES(?,?,?,'active',?,NULL,1)",
+                       (uuid4().hex, REMINDER, title, due))
 
     def change(self, cmd):
         with self.transaction() as db:

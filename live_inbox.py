@@ -55,7 +55,8 @@ class LiveCommand(BaseModel):
     action: Literal["status", "connect", "labels", "check", "compare", "source", "receipt", "pause",
                     "resume", "clear", "disconnect", "save", "dismiss", "edit", "complete", "restore",
                     "archive", "forget", "snooze", "watch", "unwatch", "monitor_start", "monitor_stop",
-                    "focus_on", "focus_off", "alerts_on", "alerts_off", "renew", "pin", "unpin", "rate"]
+                    "focus_on", "focus_off", "alerts_on", "alerts_off", "renew", "pin", "unpin", "rate",
+                    "remind"]
     feedback: Literal["now", "later", "irrelevant", "incorrect", "clear"] | None = None
     remember: bool = False
     task_id: str = Field(default="", max_length=32)
@@ -345,15 +346,18 @@ class Pilot:
             if not background:
                 return self.status()
 
-    def configure(self, owner, action):
+    def configure(self, owner, action, minutes=None):
         m = self.monitor
+        if action in ("focus_on", "focus_off"):
+            if self.paused or not m.enabled:
+                raise InboxError("Resume monitoring before changing focus.")
+            focus = time.time() + (minutes or 30) * 60 if action == "focus_on" else 0
         if self.record and self.record.get("pin"):
             if action in ("monitor_stop", "unwatch", "alerts_off", "alerts_on", "watch"):
                 self.persist(pin=None)
                 if not self.preview:
                     m.watch = False
             elif action in ("focus_on", "focus_off"):
-                focus = time.time() + 1800 if action == "focus_on" else 0
                 self.persist(pin=dict(self.record["pin"], focus=focus))
         if action == "monitor_stop":
             self.monitor = Monitor()
@@ -375,7 +379,7 @@ class Pilot:
         elif action in ("alerts_on", "alerts_off"):
             m.desktop = action == "alerts_on" and os.name == "nt"
         elif action in ("focus_on", "focus_off"):
-            m.focus = time.time() + 1800 if action == "focus_on" else 0
+            m.focus = focus
         self.version += 1
         return self.status()
 
@@ -398,9 +402,13 @@ class Pilot:
                 return self.status()
             if self.version != cmd.version:
                 raise InboxError("Session changed. Refresh the inbox.")
+            if cmd.action == "remind":
+                self.tasks.remind(cmd.title, cmd.due)
+                self.version += 1
+                return self.status()
             if cmd.action in ("monitor_start", "monitor_stop", "watch", "unwatch", "alerts_on",
                               "alerts_off", "focus_on", "focus_off"):
-                return self.configure(owner, cmd.action)
+                return self.configure(owner, cmd.action, cmd.minutes)
             if not owner or self.owner != owner:
                 raise InboxError("Session changed. Refresh the inbox.")
             if cmd.action in ("pin", "unpin", "renew"):

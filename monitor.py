@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 from vigil import Commitment, Context, Decision, Policy
+from saved_tasks import REMINDER
 
 
 def notify_windows():
@@ -41,6 +42,10 @@ def evaluate(row, now, focus):
     if row["state"] != "active" or (row["wake"] and datetime.fromisoformat(row["wake"]) > now):
         return None
     due = datetime.fromisoformat(row["due"]) if row["due"] else None
+    if row["action"] == REMINDER:
+        if not due or due > now:
+            return None
+        return Decision.HOLD if focus else Decision.ALERT
     task = Commitment(row["id"], row["action"], "saved", due)
     if focus and due and due - now > Context(now).lead:
         return Decision.DIGEST
