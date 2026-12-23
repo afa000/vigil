@@ -4,7 +4,11 @@ import { plan } from './plan'
 import { preferences } from './preferences'
 
 export type Reference = { title: string; detail: string; task?: Saved }
-export type Answer = { text: string; refs: Reference[] }
+export type Answer = {
+  text: string
+  refs: Reference[]
+  selection?: { list: Reference[]; index: number }
+}
 const stamp = (ms: number) =>
   new Date(ms).toLocaleString(undefined, {
     month: 'short',
@@ -52,19 +56,54 @@ export function answer(
     )
   if (topic === 'why') {
     if (!previous?.refs.length) return reply('Ask for a task list first, then ask about a numbered item.')
-    const index = question.match(/\b(first|second|third|fourth|fifth|\d+)\b/i)?.[0]?.toLowerCase()
-    const ordinal = ['first', 'second', 'third', 'fourth', 'fifth'].indexOf(index ?? '')
-    const ref = previous.refs[ordinal >= 0 ? ordinal : index ? Number(index) - 1 : 0]
-    if (!ref)
-      return reply('That number is outside my last list. Choose one of the numbers shown.', previous.refs)
+    const list = previous.selection?.list ?? previous.refs
+    const q = question.toLowerCase()
+    if (/\blist again\b/.test(q)) return reply('Here’s the list again, in the same order.', list)
+    const position = q.match(/\b(first|second|third|fourth|fifth|last|next|previous|\d+)\b/)?.[0]
+    let index = previous.selection?.index ?? (list.length === 1 ? 0 : undefined)
+    if (position === 'last') index = list.length - 1
+    else if (position === 'next' || position === 'previous') {
+      if (index !== undefined) index += position === 'next' ? 1 : -1
+    } else if (position) {
+      const ordinal = ['first', 'second', 'third', 'fourth', 'fifth'].indexOf(position)
+      index = ordinal >= 0 ? ordinal : Number(position) - 1
+    }
+    if (index === undefined) return reply('Which item? Try “What about the second one?”', list)
+    const ref = list[index]
+    if (!ref) return reply('That number is outside my last list. Choose one of the numbers shown.', list)
+    const selected = (text: string, current = ref): Answer => ({
+      text: 'Item ' + (index + 1) + '. ' + text,
+      refs: [current],
+      selection: { list, index },
+    })
     if (!ref.task)
-      return reply(
+      return selected(
         'This is a proposal from the last inbox check. Verify it against the original before relying on it.',
-        [ref],
       )
     const task = tasks.find((t) => t.id === ref.task?.id)
     if (!task || task.revision !== ref.task.revision)
       return reply('That task changed. Ask for a fresh list.')
+    const current = describe(task)
+    if (/\b(due|deadline|overdue)\b/.test(q)) {
+      const due = task.due ? Date.parse(task.due) : null
+      return selected(
+        due === null
+          ? 'No confirmed deadline. Check the source before scheduling.'
+          : (due <= now ? 'The deadline passed on ' : 'It’s due on ') + stamp(due) + '.',
+        current,
+      )
+    }
+    if (/\bhow long\b/.test(q))
+      return selected(task.minutes ? 'About ' + task.minutes + ' minutes.' : 'No estimate saved.', current)
+    if (/\bimportant\b/.test(q))
+      return selected(task.important ? 'Marked important.' : 'It isn’t marked important.', current)
+    if (/\bsnoozed\b/.test(q))
+      return selected(
+        task.wake && Date.parse(task.wake) > now
+          ? 'Snoozed until ' + stamp(Date.parse(task.wake)) + '.'
+          : 'It isn’t snoozed.',
+        current,
+      )
     const item = upcoming.find((r) => r.task.id === task.id)
     const reason = item
       ? ranked.protect
@@ -75,7 +114,8 @@ export function answer(
       : review.includes(task)
         ? 'It needs a deadline check before I can schedule it.'
         : 'It is waiting for its snooze to end.'
-    return reply(reason + ' ' + preferences(tasks)(task).reason.replace(/\.$/, '') + '.', [describe(task)])
+    const detail = /\b(why|explain)\b/.test(q) ? preferences(tasks)(task).reason : ''
+    return selected(task.title + '. ' + reason + (detail ? ' ' + detail : ''), current)
   }
   if (topic === 'focus') {
     const m = session.monitor

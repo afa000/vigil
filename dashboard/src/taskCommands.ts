@@ -94,7 +94,8 @@ function resolve(target: string, tasks: Saved[], previous?: Answer): Saved[] {
   if (ordinal || single) {
     if (single && previous?.refs.length !== 1) return []
     const index = ordinal ? ['first', 'second', 'third', 'fourth', 'fifth'].indexOf(ordinal[1]) : -1
-    const ref = previous?.refs[single ? 0 : index >= 0 ? index : number(ordinal![1]) - 1]?.task
+    const list = single ? previous?.refs : (previous?.selection?.list ?? previous?.refs)
+    const ref = list?.[single ? 0 : index >= 0 ? index : number(ordinal![1]) - 1]?.task
     return tasks.filter((t) => t.id === ref?.id && t.revision === ref.revision)
   }
   const exact = tasks.filter((t) => tidy(t.title) === term)

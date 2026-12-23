@@ -226,6 +226,26 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
             windows.assert_not_called()
             self.assertEqual(self.calls, [])
 
+    async def test_quick_followups_only_accept_related_read_only_questions(self):
+        headers = {"Content-Type": "application/octet-stream", "X-Vigil-Followup": "1"}
+        pcm = b"\x01\x00" * 8000
+        with patch("voice.whisper_text") as whisper:
+            for text in ["What about the next one?", "When is it due?", "Show the list again.",
+                         "Is it important?", "What about the second one?", "What’s its deadline?"]:
+                whisper.return_value = text
+                reply = await self.client.post("/api/voice/wake", content=pcm, headers=headers)
+                self.assertEqual(reply.json(), {"action": "ask", "question": text})
+                ordinary = await self.client.post("/api/voice/wake", content=pcm,
+                                                  headers={"Content-Type": "application/octet-stream"})
+                self.assertEqual(ordinary.json(), {"action": "ignore"})
+            for text in ["Mark it done", "What needs review?", "What did my emails say?",
+                         "When is it due? Mark it done.", "Tell me when is it due", "Confirm change",
+                         "What does it do?", "Why does it do?", "What is it to?", None]:
+                whisper.return_value = text
+                reply = await self.client.post("/api/voice/wake", content=pcm, headers=headers)
+                self.assertEqual(reply.json(), {"action": "ignore"})
+            self.assertFalse(self.calls)
+
     async def test_prefer_relaxed_piper(self):
         import io
         import wave
@@ -248,22 +268,53 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("voice.os", fake_os))
         exists = self.enterContext(patch("voice.Path.is_file", return_value=False))
         self.enterContext(patch("voice.subprocess.CREATE_NO_WINDOW", 0, create=True))
-        worker = self.enterContext(patch("voice.subprocess.run"))
+        worker = self.enterContext(patch("voice._piper.speak"))
         windows = self.enterContext(patch("voice.run", return_value=bytes(8000)))
         self.assertEqual(voice.synthesize(reply).headers["X-Vigil-Voice"], "windows")
         worker.assert_not_called()
         exists.return_value = True
         for outcome in [OSError(), subprocess.TimeoutExpired("worker", 12),
                         subprocess.CalledProcessError(1, "worker"),
-                        SimpleNamespace(stdout=b""), SimpleNamespace(stdout=b"x"),
-                        SimpleNamespace(stdout=bytes(8000))]:
+                        None]:
             with self.subTest(outcome=type(outcome).__name__):
                 windows.reset_mock()
                 worker.side_effect = [outcome]
                 self.assertEqual(voice.synthesize(reply).headers["X-Vigil-Voice"], "windows")
-                self.assertNotIn(reply.decode(), str(worker.call_args.args))
-                self.assertEqual(worker.call_args.kwargs["input"], reply)
+                self.assertNotIn(reply.decode(), str(worker.call_args.args[0]))
+                self.assertEqual(worker.call_args.args[1], reply)
                 windows.assert_called_once_with(voice._SPEAK, reply)
+
+    def test_piper_frames_reuse_and_expiry(self):
+        import io
+        from piper_worker import PiperWorker
+        worker = PiperWorker()
+        self.addCleanup(worker.close)
+        self.enterContext(patch("piper_worker.subprocess.CREATE_NO_WINDOW", 0, create=True))
+        spawn = self.enterContext(patch("piper_worker.subprocess.Popen"))
+        timer = self.enterContext(patch("piper_worker.Timer"))
+        from unittest.mock import Mock
+        timer.side_effect = lambda *args: Mock()
+        proc = spawn.return_value
+        proc.args = ["worker"]
+        proc.poll.return_value = None
+        proc.stdin = io.BytesIO()
+        proc.stdout = io.BytesIO(b"\x02\0\0\0ab\x02\0\0\0cd")
+        self.assertEqual(worker.speak(proc.args, b"a"), b"ab")
+        self.assertEqual(timer.call_args.args[0], 60)
+        expire = timer.call_args.args[1]
+        self.assertEqual(worker.speak(proc.args, b"bc"), b"cd")
+        self.assertEqual(proc.stdin.getvalue(), b"\x01\0\0\0a\x02\0\0\0bc")
+        spawn.assert_called_once()
+        expire()
+        proc.kill.assert_not_called()
+        timer.call_args.args[1]()
+        proc.kill.assert_called_once()
+        self.assertIsNone(worker.process)
+        for frame in [b"", b"x", b"\x01\0\0\0x", b"\x02\0\0\0\0\0", b"\x04\0\0\0ab", b"\xff"*4]:
+            proc.stdout = io.BytesIO(frame)
+            with self.assertRaises(OSError):
+                worker.speak(proc.args, b"a")
+            self.assertIsNone(worker.process)
 
     def mail(self, request):
         self.assertEqual(request.method, "GET")
@@ -311,9 +362,21 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
             exchange.assert_called_once()
         self.assertFalse(self.calls)
 
+    async def test_common_questions_skip_model_even_for_followups(self):
+        with patch("assistant_intent.model_info") as info, patch("assistant_intent.local_api") as api:
+            for text, topic in [("What needs review?", "review"), ("What about the second one?", "why"),
+                                ("When is it due?", "why"), ("What about the first one?", "why"),
+                                ("Which tasks are overdue?", "overdue"), ("What should I do next?", "plan")]:
+                reply = await self.client.post("/api/ask", json={"question": text})
+                self.assertEqual(reply.json(), {"topic": topic, "method": "Rules"})
+            info.assert_not_called()
+            api.assert_not_called()
+            await self.client.post("/api/ask", json={"question": "When is it due and how long will it take?"})
+            api.assert_called_once()
+
     async def test_chat_only_returns_validated_topic(self):
         from assistant_intent import MODEL
-        payload = {"question": "What needs review?", "previous": "plan"}
+        payload = {"question": "Which of my internship deadlines need a manual review?", "previous": "plan"}
         result = dict(done_reason="stop", model=MODEL, message=dict(content='{"topic":"review"}'))
         with patch("assistant_intent.model_info"), patch("assistant_intent.local_api", return_value=result) as api:
             reply = await self.client.post("/api/ask", json=payload)

@@ -448,9 +448,7 @@ function silence(samples: number) {
   return wav
 }
 
-test('hands-free gates questions, pauses during speech, resumes and stops', async ({ page }) => {
-  await button(page, 'Live inbox').click()
-  await page.setViewportSize({ width: 390, height: 844 })
+async function fakeMic(page: Page) {
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       const ctx = new AudioContext()
@@ -465,13 +463,20 @@ test('hands-free gates questions, pauses during speech, resumes and stops', asyn
       return dest.stream
     }
   })
-  const pulse = () => page.evaluate(() => Reflect.get(window, 'pulse')())
+  return () => page.evaluate(() => Reflect.get(window, 'pulse')())
+}
+
+test('hands-free gates questions, pauses during speech, resumes and stops', async ({ page }) => {
+  await button(page, 'Live inbox').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const pulse = await fakeMic(page)
   const enabled = () => page.evaluate(() => Reflect.get(window, 'track').enabled)
   const ready = page.getByText(/^Listening for/)
   let clips = 0,
     plays = 0
   const questions: string[] = []
   await page.route('**/api/voice/wake', async (route) => {
+    expect(route.request().headers()['x-vigil-followup']).toBeUndefined()
     clips++
     const question = clips === 2 ? 'What needs review?' : 'What about the second one?'
     await route.fulfill({ json: clips === 1 ? { action: 'ignore' } : { action: 'ask', question } })
@@ -509,6 +514,52 @@ test('hands-free gates questions, pauses during speech, resumes and stops', asyn
   await expect(button(page, 'Enable hands-free')).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, 'track').readyState)).toBe('ended')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('quick follow-ups open only after answers, expire and reset on stop', async ({ page }) => {
+  const tasks = ['Review form', 'Check invite'].map((title, i) => ({
+    id: String(i),
+    title,
+    action: 'Review',
+    revision: 1,
+    state: 'active',
+    due: null,
+    wake: null,
+  }))
+  await page.route('**/api/inbox', (route) =>
+    route.fulfill({ json: { version: 1, labels: {}, tasks, preview: null } }),
+  )
+  await button(page, 'Live inbox').click()
+  const pulse = await fakeMic(page)
+  const flags: boolean[] = []
+  const questions = ['What needs review?', 'What about the second one?', 'When is it due?']
+  await page.route('**/api/voice/wake', (route) => {
+    const question = questions[flags.length]
+    flags.push(route.request().headers()['x-vigil-followup'] === '1')
+    return route.fulfill({ json: question ? { action: 'ask', question } : { action: 'ignore' } })
+  })
+  await page.route('**/api/voice/speak', (route) =>
+    route.fulfill({ contentType: 'audio/wav', body: silence(1600) }),
+  )
+  await page.clock.install()
+  await button(page, 'Quick follow-ups off').click()
+  await button(page, 'Enable hands-free').click()
+  await expect(page.getByText(/^Listening for/)).toBeVisible()
+  const open = page.getByText(/^Follow-up open/)
+  for (let i = 0; i < 3; i++) {
+    await pulse()
+    await expect.poll(() => flags.length).toBe(i + 1)
+    await expect(open).toBeVisible()
+  }
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log).toContainText('Item 2. No confirmed deadline')
+  await expect(log.locator('ol').last()).toHaveAttribute('start', '2')
+  await page.clock.fastForward(8100)
+  await expect(page.getByText(/^Listening for/)).toBeVisible()
+  await pulse()
+  await expect.poll(() => flags).toEqual([false, true, true, false])
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Quick follow-ups off')).toBeVisible()
 })
 
 test('push to talk stops the track, waits for review and only reads on demand', async ({ page }) => {
