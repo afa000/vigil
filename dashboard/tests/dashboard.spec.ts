@@ -584,3 +584,104 @@ test('microphone denial leaves typing available', async ({ page }) => {
   await page.getByLabel('Ask a question').fill('What is due today?')
   await expect(button(page, 'Send question')).toBeEnabled()
 })
+test('chat requires a click before saving, including after a clarification', async ({ page }) => {
+  await button(page, 'Live inbox').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const chat = page.getByRole('region', { name: 'Ask Vigil' })
+  const send = async (text: string) => {
+    await chat.getByLabel('Ask a question').fill(text)
+    await button(page, 'Send question').click()
+  }
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/inbox') && request.postDataJSON().action !== 'status')
+      writes.push(request.postDataJSON().action)
+  })
+  await send('Remind me to rehearse my demo tomorrow at 3')
+  await expect(chat).toContainText('When should I remind you')
+  await send('Tomorrow at 3 PM')
+  const panel = chat.getByRole('group', { name: 'Review task change' })
+  await expect(panel).toContainText('rehearse my demo')
+  await expect(chat.getByLabel('Ask a question')).toBeDisabled()
+  await button(page, 'Cancel change').click()
+  await expect(chat).toContainText('Nothing changed')
+  expect(writes).toEqual([])
+  await send('Remind me to rehearse my demo in 30 minutes')
+  await expect(panel).toContainText('Desktop alerts are off')
+  await button(page, 'Confirm change').click()
+  const saved = page.getByRole('region', { name: 'Saved tasks' })
+  await expect(saved).toContainText('rehearse my demo')
+  await page.reload()
+  await expect(saved).toContainText('rehearse my demo')
+  await send('Snooze rehearse my demo for 10 minutes')
+  await button(page, 'Confirm change').click()
+  await expect(saved).toContainText('Snoozed until')
+  await send('Mark rehearse my demo as completed')
+  await button(page, 'Confirm change').click()
+  await expect(saved).toContainText('Completed')
+  await expect(panel).toHaveCount(0)
+  expect(writes).toEqual(['remind', 'snooze', 'complete'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('a hands-free change reads back, closes the mic and expires without a write', async ({ page }) => {
+  const writes: string[] = []
+  await page.route('**/api/inbox', async (route) => {
+    const cmd = route.request().postDataJSON()
+    if (cmd.action !== 'status') writes.push(cmd.action)
+    await route.fulfill({
+      json: {
+        version: 1,
+        labels: {},
+        tasks: [
+          {
+            id: 't1',
+            title: 'Review portfolio',
+            revision: 1,
+            state: 'active',
+            action: 'Review',
+            due: null,
+            wake: null,
+          },
+        ],
+      },
+    })
+  })
+  await button(page, 'Live inbox').click()
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext()
+      const dest = ctx.createMediaStreamDestination()
+      const tone = ctx.createOscillator()
+      tone.connect(dest)
+      Object.assign(window, {
+        track: dest.stream.getAudioTracks()[0],
+        speak: () => {
+          tone.start()
+          tone.stop(ctx.currentTime + 0.45)
+        },
+      })
+      return dest.stream
+    }
+  })
+  await page.route('**/api/voice/wake', (route) =>
+    route.fulfill({ json: { action: 'ask', question: 'Prioritize my portfolio' } }),
+  )
+  let readback = ''
+  await page.route('**/api/voice/speak', async (route) => {
+    readback = route.request().postData()!
+    await route.fulfill({ contentType: 'audio/wav', body: silence(1600) })
+  })
+  await page.clock.install()
+  await button(page, 'Enable hands-free').click()
+  await expect(page.getByText(/^Listening for/)).toBeVisible()
+  await page.evaluate(() => Reflect.get(window, 'speak')())
+  await expect(button(page, 'Confirm change')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'track').readyState)).toBe('ended')
+  expect(readback).toContain('Review portfolio')
+  await expect(button(page, 'Enable hands-free')).toBeDisabled()
+  await page.clock.fastForward(61000)
+  await expect(button(page, 'Confirm change')).toHaveCount(0)
+  await expect(page.getByText(/Change expired/)).toBeVisible()
+  expect(writes).toEqual([])
+})

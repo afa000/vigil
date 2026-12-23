@@ -92,6 +92,41 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         self.changed = False
         self.enterContext(patch("live_inbox.Gmail", lambda token: Gmail(token, httpx.MockTransport(self.mail))))
 
+    async def test_personal_reminder_survives_reload_and_rejects_replay(self):
+        from datetime import timedelta
+        from saved_tasks import SavedTasks
+        due = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        cmd = dict(action="remind", version=self.pilot.version, due=due, title="Practice speaking")
+        for bad in [{"title": " "}, {"due": None}, {"due": "2020-02-03T12:00:00Z"}, {"due": "2030-01-01"}]:
+            self.assertEqual((await self.client.post("/api/inbox", json=cmd | bad)).status_code, 409)
+        result = await self.client.post("/api/inbox", json=cmd)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual((await self.client.post("/api/inbox", json=cmd)).status_code, 400)
+        cmd["version"] = self.pilot.version
+        self.assertEqual((await self.client.post("/api/inbox", json=cmd)).status_code, 409)
+        store = SavedTasks(self.pilot.tasks.path)
+        task, = store.snapshot("", None)[0]
+        self.assertEqual((task["title"], task["due"]), ("Practice speaking", due))
+        self.assertFalse(self.pilot.monitor.enabled)
+        update = dict(action="edit", task_id=task["id"], revision=1, important=True, title=task["title"])
+        self.assertEqual((await self.client.post("/api/inbox", json=update)).status_code, 200)
+        self.assertEqual((await self.client.post("/api/inbox", json=update)).status_code, 409)
+        task, = store.snapshot("", None)[0]
+        self.assertTrue(task["important"])
+        self.assertEqual(task["due"], due)
+        self.assertEqual(self.calls, [])
+
+    async def test_custom_focus_duration_requires_monitoring(self):
+        self.assertEqual((await self.post("focus_on", minutes=120)).status_code, 400)
+        await self.post("monitor_start")
+        with patch("live_inbox.time.time", return_value=10000):
+            result = await self.post("focus_on", minutes=120)
+            self.assertEqual(result.json()["monitor"]["focus"], 17200)
+            self.assertEqual((await self.post("focus_off")).json()["monitor"]["focus"], 0)
+        self.assertEqual((await self.post("focus_on", minutes=1441)).status_code, 422)
+        self.assertFalse(self.pilot.monitor.desktop)
+        self.assertEqual(self.calls, [])
+
     async def test_voice_input_guards(self):
         path = "/api/voice/listen"
         headers = {"Content-Type": "application/octet-stream"}

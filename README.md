@@ -54,7 +54,26 @@ Open **Live inbox → Ask Vigil**. Questions use the tasks already on the dashbo
 | What did my emails say? | Proposal groups from the last manual or monitored check, with links to the preview |
 | Why are my alerts held? | Current monitoring, desktop alerts and focus state |
 
-This is a task assistant with a fixed set of topics. The [local classifier](assistant_intent.py) receives the typed question and previous topic only. It has no tools. The dashboard [builds the response](dashboard/src/answers.ts) from local data and the existing scheduler. A wrong topic can produce an irrelevant response. Check the linked tasks before acting. Chat cannot send mail, initiate scans or execute commands. To change feedback, choose **Rate this task**, check the task and rating, then **Save feedback**. The existing task revision check applies.
+The [local classifier](assistant_intent.py) receives questions and the previous topic only. It has no tools. The dashboard [builds the response](dashboard/src/answers.ts) from local data and the existing scheduler. A wrong topic can produce an irrelevant response. Chat cannot send mail, start an inbox scan or change Gmail.
+
+#### Manage tasks in conversation
+
+Type a command, dictate it using **Hold to talk**, or start it with “Hey Vigil” in hands-free mode. The [command parser](dashboard/src/taskCommands.ts) matches supported requests in the browser before question classification. Generated replies and email text cannot run commands.
+
+| Try saying | Result after confirmation |
+| --- | --- |
+| Remind me to practice in 20 minutes | Save a personal reminder with a local time |
+| Remind me to apply tomorrow at 3 PM | Save a reminder for tomorrow afternoon |
+| What needs review? Then, in a separate turn, mark the second task as important | Prioritize the second active task in that answer |
+| Snooze the first task for 15 minutes | Hide it until the wake time, which must precede its deadline |
+| Mark that task as completed | Close the single task referenced by the last answer |
+| Mark the first task as useful now | Replace its feedback rating |
+| Start gaming mode for two hours | Hold alerts for two hours while monitoring is on |
+| End focus | Resume normal alert checks |
+
+Review the title and local time, then choose **Confirm change** within one minute or **Cancel change**. Hands-free reads the proposal aloud and stops listening. Voice alone cannot confirm. A task change clears the chat. Existing tasks use an ID and a revision to reject stale edits. Use an active task title or a number from the previous answer. For multiple matches, repeat the command with a number from the displayed list. Unsaved proposals cannot be edited this way.
+
+Use whole minutes or hours, or supply a future time today or tomorrow with AM or PM. If asked for clarification, include the day and time in your next message. Personal reminders are local saved tasks. Creating one leaves monitoring and alerts unchanged. Enable **Monitor saved tasks** and **Enable desktop alerts** separately for Windows notifications.
 
 The last eight exchanges stay in the open view. **Clear chat**, leaving the view, reloading, changing tasks or replacing the preview clears the conversation. Vigil does not store a transcript. Keep Ollama local and prompt logging disabled. Avoid putting secrets in questions.
 
@@ -143,7 +162,7 @@ Reviews stay separate from dated work. A preference can reorder peers with equal
 
 In **Live inbox**, **Monitor saved tasks** starts quiet checks every five seconds, even while signed out. **Watch this selection** also checks Gmail immediately and every five minutes using the last preview's label, rolling time window and extraction method. New matches can enter that window. Stop watching before changing the selection. An unchanged set of message IDs skips body reads and inference. Preview decisions still reflect the last full scan. A change rebuilds the preview within the same message limits. If a check fails, review the previous preview and try a manual scan. A sixth matching message exceeds the local comparison limit.
 
-**Enable desktop alerts** opts into generic Windows notifications for active saved tasks due in the next hour. Review dates before enabling. Proposals alone never trigger alerts. **Focus 30 min** holds all interruptions. When focus or snooze ends, only future deadlines still in range qualify. Check the list for missed deadlines. The demo clock and demo pause controls have no effect here.
+**Enable desktop alerts** opts into generic Windows notifications. Deadline tasks qualify in the hour before the deadline. Personal reminders qualify at the requested time or the next eligible check, including after focus ends or monitoring resumes. Older pending personal reminders can therefore alert when desktop alerts are enabled. Review the list before enabling. Proposals alone never trigger alerts. **Focus 30 min** holds interruptions. Deadlines that pass during focus remain silent. The demo clock and demo pause controls have no effect here.
 
 The [monitor](monitor.py) batches tasks eligible in the same check. SQLite reserves each task, deadline and snooze time before calling Windows PowerShell. The attempt and its outcome survive restarts until you forget the task. An edited deadline or new snooze can qualify again. A crash after reservation can lose a reminder. Vigil avoids repeating uncertain submissions. Windows settings can suppress a banner even after submission succeeds.
 

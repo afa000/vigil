@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { MessagesSquare, Send } from 'lucide-react'
-import { answer, type Answer } from './answers'
+import { answer } from './answers'
+import { propose, type Proposal, type Command } from './taskCommands'
 import type { Session } from './LiveInbox'
 import type { Saved } from './SavedTasks'
 import { labels, type Rating } from './preferences'
 import { Modal } from './ui'
 import { useVoice } from './Voice'
 
-type Turn = { question: string; response: Answer; topic: string; method: string }
+type Turn = { question: string; response: Proposal; topic: string; method: string }
 type Props = {
   session: Session
   token: string
   busy: boolean
   rate: (task: Saved, feedback: Rating) => void
+  apply: (command: Command) => void
 }
-export default function Assistant({ session, token, busy, rate }: Props) {
+export default function Assistant({ session, token, busy, rate, apply }: Props) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
@@ -23,7 +25,25 @@ export default function Assistant({ session, token, busy, rate }: Props) {
   const request = useRef<AbortController | null>(null)
   const log = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
-  const voice = useVoice(token, busy || pending, draft, setDraft, last?.response.text, ask)
+  const [change, setChange] = useState<Command>()
+  const expires = useRef(0)
+  const voice = useVoice(
+    token,
+    busy || pending,
+    draft,
+    setDraft,
+    last?.response.command && !change ? undefined : last?.response.text,
+    ask,
+    !!change,
+  )
+  useEffect(() => {
+    if (!change) return
+    const timer = window.setTimeout(() => {
+      setChange(undefined)
+      setIssue('Change expired. Ask again to prepare a fresh preview.')
+    }, 60000)
+    return () => clearTimeout(timer)
+  }, [change])
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
@@ -35,10 +55,11 @@ export default function Assistant({ session, token, busy, rate }: Props) {
     setPending(false)
     setDraft('')
     setIssue('')
+    setChange(undefined)
   }
-  async function ask(value: string, handsFree?: AbortSignal): Promise<string | undefined> {
+  async function ask(value: string, handsFree?: AbortSignal) {
     const question = value.trim()
-    if (!question || pending || busy || (!handsFree && voice.capturing)) return
+    if (!question || change || pending || busy || (!handsFree && voice.capturing)) return
     if (!handsFree) voice.stop()
     const controller = new AbortController()
     const cancel = () => {
@@ -51,10 +72,17 @@ export default function Assistant({ session, token, busy, rate }: Props) {
     setIssue('')
     setDraft('')
     try {
+      const local = propose(session, question, last?.response)
+      if (local) {
+        setTurns([...turns.slice(-7), { question, response: local, topic: '', method: 'command' }])
+        expires.current = Date.now() + 60000
+        setChange(local.command)
+        return { text: local.text, stopAfter: !!local.command }
+      }
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Vigil': token },
-        body: JSON.stringify({ question, previous: last?.topic }),
+        body: JSON.stringify({ question, previous: last?.topic || undefined }),
         signal: controller.signal,
       })
       if (!res.ok) throw new Error()
@@ -62,7 +90,7 @@ export default function Assistant({ session, token, busy, rate }: Props) {
       if (controller.signal.aborted) return
       const response = answer(session, question, topic, last?.response)
       setTurns([...turns.slice(-7), { question, response, topic, method }])
-      return response.text
+      return { text: response.text, stopAfter: false }
     } catch {
       if (!controller.signal.aborted) {
         setIssue('Could not reach Vigil. Refresh the dashboard and try again.')
@@ -91,13 +119,22 @@ export default function Assistant({ session, token, busy, rate }: Props) {
           </button>
         )}
       </div>
-      {!last && !pending && <p>Planning a game tonight? Ask what needs attention before you play.</p>}
+      {!last && !pending && <p>Ask what needs attention or try “Remind me to practice in 20 minutes.”</p>}
       <div role="log" aria-label="Conversation" ref={log}>
         {turns.map((turn, i) => (
           <div className="turn" key={i}>
             <p className="question">{turn.question}</p>
-            <small>Vigil · {turn.method === 'Gemma' ? 'Local Gemma' : 'Local rules'}</small>
-            <p>{turn.response.text}</p>
+            <small>
+              Vigil ·{' '}
+              {turn.method === 'Gemma'
+                ? 'Local Gemma'
+                : turn.method === 'command'
+                  ? 'Task assistant'
+                  : 'Local rules'}
+            </small>
+            <p>
+              {turn.response.command ? 'Proposed change · ' + turn.response.summary : turn.response.text}
+            </p>
             {turn.response.refs.length > 0 && (
               <ol>
                 {turn.response.refs.map((r, j) => (
@@ -112,7 +149,7 @@ export default function Assistant({ session, token, busy, rate }: Props) {
                     {turn === last && r.task && (
                       <button
                         className="link"
-                        disabled={busy || pending || voice.capturing}
+                        disabled={busy || pending || voice.capturing || !!change}
                         onClick={() =>
                           setConfirmation({ task: r.task!, rating: r.task?.feedback ?? 'now' })
                         }
@@ -129,6 +166,40 @@ export default function Assistant({ session, token, busy, rate }: Props) {
         {pending && <p>Checking your question locally…</p>}
       </div>
       {issue && <p role="alert">{issue}</p>}
+      {change && (
+        <div className="preferencePanel" role="group" aria-label="Review task change">
+          <strong>Review change</strong>
+          <p>{last?.response.summary}</p>
+          <small>Expires in one minute. Voice cannot confirm changes.</small>
+          <div className="actions">
+            <button
+              className="secondary"
+              onClick={() => {
+                voice.stop()
+                setChange(undefined)
+                setIssue('Canceled. Nothing changed.')
+              }}
+            >
+              Cancel change
+            </button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                voice.stop()
+                setChange(undefined)
+                if (Date.now() >= expires.current) {
+                  setIssue('Change expired. Please ask again.')
+                  return
+                }
+                apply(change)
+              }}
+            >
+              Confirm change
+            </button>
+          </div>
+        </div>
+      )}
       <div className="suggestions">
         {[
           ...(last?.response.refs.length ? ['Why that one?'] : []),
@@ -139,7 +210,7 @@ export default function Assistant({ session, token, busy, rate }: Props) {
           <button
             className="secondary"
             key={q}
-            disabled={pending || busy || voice.capturing}
+            disabled={pending || busy || voice.capturing || !!change}
             onClick={() => ask(q)}
           >
             {q}
@@ -157,22 +228,22 @@ export default function Assistant({ session, token, busy, rate }: Props) {
           autoComplete="off"
           maxLength={500}
           value={draft}
-          disabled={pending || voice.capturing}
+          disabled={pending || voice.capturing || !!change}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="I have 30 minutes. Where should I start?"
         />
         <button
           className="primary"
           aria-label="Send question"
-          disabled={pending || busy || voice.capturing || !draft.trim()}
+          disabled={pending || busy || voice.capturing || !!change || !draft.trim()}
         >
           <Send />
         </button>
       </form>
       {voice.controls}
       <small>
-        Only your question and the previous topic go to local Gemma. Rules take over if unavailable. Chat
-        stays in this view and clears on reload or when tasks or the preview change.
+        Task commands stay in the dashboard until confirmed. Questions and the previous topic can go to
+        local Gemma. Chat stays in this view and clears on reload or when tasks or the preview change.
       </small>
       {confirmation && (
         <Modal title="Save feedback?" close={() => setConfirmation(undefined)}>
