@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square, Volume2 } from 'lucide-react'
-import { levelOf, utterance } from './utterance'
+import { levelOf, roomNoise, utterance } from './utterance'
 
 type Job = {
   controller: AbortController
@@ -98,7 +98,7 @@ export function useVoice(
   function listenForWake(job: Job, node: AudioWorkletNode) {
     const track = job.stream!.getAudioTracks()[0]
     const ready = 'Listening for “Hey Vigil” · Esc to stop'
-    let floor = 0
+    let noise: ReturnType<typeof roomNoise>
     track.onended = () => {
       if (current.current === job) stop('Microphone disconnected.')
     }
@@ -106,7 +106,7 @@ export function useVoice(
     function arm(message = ready) {
       if (current.current !== job) return
       setNote(message)
-      const collect = utterance(floor, () => setNote('Hearing speech… Pause after your question.'))
+      const collect = utterance(noise, () => setNote('Hearing speech… Pause after your question.'))
       track.enabled = true
       node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
         if (current.current !== job) return
@@ -144,7 +144,7 @@ export function useVoice(
       levels.push(levelOf(new Int16Array(data)))
       if (levels.length === 90) {
         levels.sort((a, b) => a - b)
-        floor = levels[54]
+        noise = roomNoise(levels[36])
         arm()
       }
     }
@@ -172,7 +172,9 @@ export function useVoice(
       }
       await context.audioWorklet.addModule('/capture.js')
       if (current.current !== job) return
-      job.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
+      job.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, ...(wake && { noiseSuppression: true, echoCancellation: true }) },
+      })
       if (current.current !== job) return close(job)
       const node = new AudioWorkletNode(context, 'capture')
       if (wake) {
