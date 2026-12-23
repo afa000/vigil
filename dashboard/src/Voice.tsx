@@ -7,11 +7,13 @@ type Job = {
   context: AudioContext
   stream?: MediaStream
   timer?: number
+  followTimer?: number
   release?: () => void
 }
 
 function close(job: Job) {
   clearTimeout(job.timer)
+  clearTimeout(job.followTimer)
   job.stream?.getTracks().forEach((track) => track.stop())
   if (job.context.state !== 'closed') void job.context.close()
 }
@@ -25,7 +27,7 @@ export function useVoice(
   ask?: (
     question: string,
     signal: AbortSignal,
-  ) => Promise<{ text: string; stopAfter: boolean } | undefined>,
+  ) => Promise<{ text: string; stopAfter: boolean; follow?: boolean } | undefined>,
   review = false,
 ) {
   const current = useRef<Job | null>(null)
@@ -34,6 +36,7 @@ export function useVoice(
     latestAsk.current = ask
   }, [ask])
   const [handsFree, setHandsFree] = useState(false)
+  const [quick, setQuick] = useState(false)
   const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'processing' | 'speaking'>('idle')
   const [note, setNote] = useState('')
   const holding = phase === 'starting' || phase === 'listening'
@@ -48,6 +51,7 @@ export function useVoice(
     }
     setPhase('idle')
     setHandsFree(false)
+    setQuick(false)
     setNote(message)
   }
 
@@ -69,13 +73,17 @@ export function useVoice(
     }
   }, [])
 
-  async function post(job: Job, body: string | Blob, wake = false) {
+  async function post(job: Job, body: string | Blob, wake = false, follow = false) {
     const speak = typeof body === 'string'
     const res = await fetch('/api/voice/' + (speak ? 'speak' : wake ? 'wake' : 'listen'), {
       method: 'POST',
       body,
       signal: job.controller.signal,
-      headers: { 'X-Vigil': token, 'Content-Type': speak ? 'text/plain' : 'application/octet-stream' },
+      headers: {
+        'X-Vigil': token,
+        'Content-Type': speak ? 'text/plain' : 'application/octet-stream',
+        ...(follow && { 'X-Vigil-Followup': '1' }),
+      },
     })
     if (!res.ok) {
       const error = await res.json()
@@ -107,10 +115,17 @@ export function useVoice(
       if (current.current === job) stop('Microphone disconnected.')
     }
     job.timer = window.setTimeout(() => stop('Hands-free ended after five minutes.'), 300000)
-    function arm(message = ready) {
+    function arm(message = ready, follow = false) {
       if (current.current !== job) return
-      setNote(message)
-      const collect = utterance(noise, () => setNote('Hearing speech… Pause after your question.'))
+      const until = follow ? performance.now() + 8000 : 0
+      let eligible = false
+      setNote(follow ? 'Follow-up open for 8 seconds · Ask about an item without “Hey Vigil”' : message)
+      if (follow) job.followTimer = window.setTimeout(() => setNote(ready), 8000)
+      const collect = utterance(noise, () => {
+        eligible = performance.now() < until
+        clearTimeout(job.followTimer)
+        setNote('Hearing speech… Pause after your question.')
+      })
       track.enabled = true
       node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
         if (current.current !== job) return
@@ -119,13 +134,13 @@ export function useVoice(
         node.port.onmessage = null
         track.enabled = false
         if (!clip) return arm()
-        void respond(clip)
+        void respond(clip, eligible)
       }
     }
-    async function respond(clip: Blob) {
+    async function respond(clip: Blob, follow: boolean) {
       try {
-        setNote('Checking for “Hey Vigil” locally…')
-        const res = await post(job, clip, true)
+        setNote(follow ? 'Checking follow-up locally…' : 'Checking for “Hey Vigil” locally…')
+        const res = await post(job, clip, true, follow)
         const { action, question } = await res.json()
         if (current.current !== job) return
         if (action === 'stop') return stop('Hands-free off.')
@@ -139,7 +154,7 @@ export function useVoice(
         await play(job, result.text, () =>
           result.stopAfter
             ? stop('Hands-free off. Review your change.')
-            : window.setTimeout(() => arm(), 350),
+            : window.setTimeout(() => arm(ready, quick && result.follow), 350),
         )
       } catch {
         if (current.current === job) stop('Hands-free interrupted. Try hold to talk.')
@@ -284,6 +299,15 @@ export function useVoice(
           'Enable hands-free'
         )}
       </button>
+      <button
+        type="button"
+        className="secondary talk"
+        aria-pressed={quick}
+        disabled={disabled || review || handsFree || !!draft || phase !== 'idle'}
+        onClick={() => setQuick(!quick)}
+      >
+        Quick follow-ups {quick ? 'on' : 'off'}
+      </button>
       {reply && (
         <button
           className="secondary"
@@ -315,7 +339,9 @@ export function useVoice(
       </small>
       <small className="wakeHint">
         Say “Hey Vigil, what needs review?” in one breath. Hands-free listens for five minutes in this tab.
-        Nearby speech is transcribed locally. Matching questions send automatically and replies play aloud.
+        Nearby speech is transcribed locally. Matching questions send automatically and replies play aloud.{' '}
+        Quick follow-ups let anyone nearby ask about a listed item without “Hey Vigil” for 8 seconds after a
+        reply. Changes still need the wake phrase and a click.
       </small>
     </div>
   )

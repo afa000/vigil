@@ -29,6 +29,33 @@ SCHEMA = {"type": "object", "properties": {"topic": {"type": "string", "enum": l
           "required": ["topic"], "additionalProperties": False}
 _model_lock = Lock()
 
+# Only complete, unambiguous questions can skip the model. The smaller
+# follow-up vocabulary is also the entire wake-free speech allowance.
+_DIRECT = {
+    "review": r"what needs review|which tasks need review",
+    "overdue": r"which tasks are overdue|what(?:'s| is) (?:overdue|past due)",
+    "plan": r"what should i do (?:next|before gaming tonight)|where should i start",
+    "today": r"(?:anything|what(?:'s| is)) due today",
+    "risk": r"what(?:'s| is) at risk|what am i at risk of missing",
+    "inbox": r"what did my emails say|summarize my inbox",
+    "snoozed": r"what have i snoozed|what(?:'s| is) snoozed",
+    "preferences": r"how does feedback affect my list",
+}
+_FOLLOWUP = re.compile(
+    r"(?:what about|why|explain|show me) (?:the )?(?:first|second|third|fourth|fifth|next|previous|last)"
+    r"(?: one| task| item)?|(?:what about|explain|show me) (?:item |task |number |#)?[1-9]\d?"
+    r"|why (?:that|this) one|show (?:me )?the list again"
+    r"|when(?:'s| is) (?:it|that|that one) due|what(?:'s| is) (?:its|the) deadline"
+    r"|is it (?:overdue|important|snoozed)|how long (?:will|does) it take"
+)
+
+
+def quick_topic(text):
+    words = " ".join(text.casefold().replace("’", "'").split()).rstrip(" .!?")
+    if _FOLLOWUP.fullmatch(words):
+        return "why"
+    return next((topic for topic, pattern in _DIRECT.items() if re.fullmatch(pattern, words)), None)
+
 
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
@@ -64,6 +91,9 @@ def fallback(text):
 
 
 def classify(query):
+    topic = quick_topic(query.question)
+    if topic:
+        return {"topic": topic, "method": "Rules"}
     if _model_lock.acquire(blocking=False):
         try:
             model_info()

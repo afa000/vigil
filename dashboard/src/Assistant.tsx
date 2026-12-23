@@ -90,7 +90,7 @@ export default function Assistant({ session, token, busy, rate, apply }: Props) 
       if (controller.signal.aborted) return
       const response = answer(session, question, topic, last?.response)
       setTurns([...turns.slice(-7), { question, response, topic, method }])
-      return { text: response.text, stopAfter: false }
+      return { text: response.text, stopAfter: false, follow: response.refs.length > 0 }
     } catch {
       if (!controller.signal.aborted) {
         setIssue('Could not reach Vigil. Refresh the dashboard and try again.')
@@ -136,7 +136,7 @@ export default function Assistant({ session, token, busy, rate, apply }: Props) 
               {turn.response.command ? 'Proposed change · ' + turn.response.summary : turn.response.text}
             </p>
             {turn.response.refs.length > 0 && (
-              <ol>
+              <ol start={(turn.response.selection?.index ?? 0) + 1}>
                 {turn.response.refs.map((r, j) => (
                   <li key={j}>
                     <button
@@ -202,7 +202,12 @@ export default function Assistant({ session, token, busy, rate, apply }: Props) 
       )}
       <div className="suggestions">
         {[
-          ...(last?.response.refs.length ? ['Why that one?'] : []),
+          ...(last?.response.refs.length === 1 ? ['Why that one?'] : []),
+          ...(last?.response.refs.length === 1 && last.response.refs[0].task
+            ? ['What’s its deadline?']
+            : []),
+          ...((last?.response.refs.length ?? 0) > 1 ? ['What about the second one?'] : []),
+          ...(last?.response.selection ? ['Show the list again'] : []),
           'What should I do next?',
           'What’s at risk?',
           session.preview ? 'What did my emails say?' : 'How does feedback affect my list?',

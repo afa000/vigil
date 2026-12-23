@@ -10,7 +10,10 @@ from threading import Lock
 
 from fastapi import HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
+from assistant_intent import quick_topic
+from piper_worker import PiperWorker
 
+_piper = PiperWorker()
 SAMPLE_RATE = 16000
 MAX_BYTES = SAMPLE_RATE * 2 * 12
 _lock = Lock()
@@ -78,12 +81,7 @@ def piper_audio(data):
         if not all(path.is_file() for path in (exe, model, model.with_suffix(".onnx.json"))):
             return None
         worker = Path(__file__).with_name("piper_reply.py")
-        result = subprocess.run([str(exe), "-I", str(worker), str(model)],
-                                input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                creationflags=subprocess.CREATE_NO_WINDOW, timeout=12, check=True)
-        pcm = result.stdout
-        if len(pcm) >= 2 and len(pcm) % 2 == 0 and any(pcm):
-            return pcm
+        return _piper.speak([str(exe), "-I", str(worker), str(model)], data)
     except (OSError, subprocess.SubprocessError):
         pass
     return None
@@ -156,8 +154,8 @@ def recognize(data):
     return {"transcript": text.replace("thirty minutes", "30 minutes"), "recognizer": engine}
 
 
-def wake(data):
-    """Only return words following a leading wake phrase. Ignore unrelated utterances."""
+def wake(data, *, followup=False):
+    """Require the prefix except for explicitly enabled read-only follow-ups."""
     if not 6400 <= len(data) <= MAX_BYTES or len(data) % 2:
         raise HTTPException(400, "Invalid microphone clip.")
     if not any(data):
@@ -168,6 +166,8 @@ def wake(data):
         text = whisper_text(data, required=True)
     match = re.match(r"^hey[\s,!.?-]+vigil(?=$|[\s,.!?:-])", text or "", re.I)
     if not match:
+        if followup and text and quick_topic(text) == "why":
+            return {"action": "ask", "question": text}
         return {"action": "ignore"}
     question = text[match.end():].lstrip(" \t,.!?:-")
     if not question:
@@ -214,5 +214,7 @@ async def process(request: Request, operation: str):
         if len(data) + len(chunk) > limit:
             raise HTTPException(413, "Voice input is too long.")
         data.extend(chunk)
+    if operation == "wake" and request.headers.get("X-Vigil-Followup") == "1":
+        return await run_in_threadpool(wake, bytes(data), followup=True)
     handler = {"listen": recognize, "wake": wake, "speak": synthesize}[operation]
     return await run_in_threadpool(handler, bytes(data))

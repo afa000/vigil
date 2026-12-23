@@ -42,19 +42,22 @@ The preview uses the real clock. Vigil never sends mail or writes message bodies
 
 ### Ask Vigil
 
-Open **Live inbox → Ask Vigil**. Questions use the tasks already on the dashboard. No Google sign-in is required for saved tasks. For local language understanding, start Ollama with `gemma4:12b` installed on this computer. When the model is unavailable, busy or returns invalid output, a smaller keyword classifier handles common questions. Each reply identifies which method was used.
+Open **Live inbox → Ask Vigil**. Questions use the tasks already on the dashboard. No Google sign-in is required for saved tasks. Familiar questions such as “What needs review?” take a direct route through local rules without loading a model. For more flexible wording, start Ollama with `gemma4:12b` installed on this computer. If the model is unavailable, busy or returns invalid output, Vigil falls back to keywords. Each reply identifies which method was used.
 
 | Try asking | What Vigil checks |
 | --- | --- |
 | What should I do before gaming tonight? | The standard briefing order, estimates and timing conflicts |
 | I have 30 minutes. Where should I start? | Whether the first task's estimate fits a whole-minute or whole-hour budget |
 | Which tasks am I at risk of missing? | Work starting within the hour, workload conflicts and deadlines needing review |
-| What about the second one? | The second result from the previous answer |
+| What about the second one? | The second result in the current list |
+| When is it due? | The selected task’s saved deadline, if known |
+| What about the next one? | The following item in the same order |
+| Show the list again | The original results with their original numbers |
 | How does feedback affect my list? | Personalized preview positions against the standard order |
 | What did my emails say? | Proposal groups from the last manual or monitored check, with links to the preview |
 | Why are my alerts held? | Current monitoring, desktop alerts and focus state |
 
-The [local classifier](assistant_intent.py) receives questions and the previous topic only. It has no tools. The dashboard [builds the response](dashboard/src/answers.ts) from local data and the existing scheduler. A wrong topic can produce an irrelevant response. Chat cannot send mail, start an inbox scan or change Gmail.
+The [local classifier](assistant_intent.py) receives questions and the previous topic only. It has no tools. The dashboard [builds the response](dashboard/src/answers.ts) from local data and the existing scheduler. Selecting a result keeps its original number. “It” refers to the selected item or the only result. If several are possible, choose a number first. A fresh list replaces the selection. A wrong topic can produce an irrelevant response. Chat cannot send mail, start an inbox scan or change Gmail.
 
 #### Manage tasks in conversation
 
@@ -93,8 +96,10 @@ The [browser](dashboard/src/Voice.tsx) sends mono 16 kHz PCM to the loopback ser
 With local Whisper installed, choose **Enable hands-free** in a private setting. Keep the dashboard focused. Stay quiet while Vigil samples room noise, then wait for **Listening**.
 
 1. Say “Hey Vigil, what needs review?” as one utterance. Pause at the end. The question is submitted automatically and the answer summary plays aloud.
-2. Wait for **Listening** again. Say “Hey Vigil, what about the second one?” Include the wake phrase every turn. A wake phrase on its own prompts you to repeat the full question.
+2. Wait for **Listening** again. Say “Hey Vigil, what about the second one?” By default each turn requires the wake phrase. A wake phrase on its own prompts you to repeat the full question.
 3. Use **Stop listening** or Escape at any time. While listening you can also say “Hey Vigil, stop listening.” Switching tabs, losing focus or leaving the view stops capture. Each session ends after five minutes and requires a fresh opt-in.
+
+**Optional quick follow-ups.** Turn on **Quick follow-ups** before enabling hands-free. After a spoken answer with results, wait for **Follow-up open**. Start your next question within eight seconds. Try “What about the second one?” and, after that reply, “What’s its deadline?” The browser allows one speech attempt per window. Only specific read-only phrases qualify without “Hey Vigil”. Nearby voices can trigger a spoken reply. After a timeout or ignored clip, use the wake phrase again. Task commands always require the wake phrase in hands-free mode and a separate confirmation click. Stopping hands-free resets the option.
 
 **In a noisy room.** Leave normal background sound playing during calibration. Vigil requests browser noise suppression and echo cancellation, then continues estimating the room level while listening. A steady change such as a fan starting can become the new baseline. Brief clicks and quieter beats are less likely to interrupt the pause at the end of a question. The detector keeps a short lead-in to catch the beginning of “Hey” and retains only level measurements between turns. If a game or another speaker is louder than your voice, use **Hold to talk** to choose the recording boundaries yourself.
 
@@ -115,7 +120,7 @@ Recognition runs on the CPU without a network connection. To use Windows speech 
 
 #### Optional relaxed Piper voice
 
-**Read reply** prefers the US English Lessac medium voice when installed. The [Piper worker](piper_reply.py) uses a length scale of 1.18 and 230 ms between sentences. It starts a fresh process per reply, so the model loads each time. Missing files, failed synthesis, silence or a 12-second timeout trigger Windows desktop speech. If both engines fail, the answer remains readable.
+**Read reply** prefers the US English Lessac medium voice when installed. The [Piper worker](piper_reply.py) uses a length scale of 1.18 and 230 ms between sentences. The [local process manager](piper_worker.py) reuses the loaded voice between replies and closes it after 60 idle seconds. Replies travel through pipes and are never cached. Missing files, failed synthesis, silence or a 12-second timeout trigger Windows desktop speech. If both engines fail, the answer remains readable.
 
 To install on Windows, run the following in PowerShell. Skip installation if the environment and voice files are already in place.
 
